@@ -1,0 +1,19 @@
+# Campus Errand Platform - backend requirements
+# Python 3.12 is the tested runtime. Install into the project venv:
+#   python -m pip install -r backend/requirements.txt
+#
+# Pin exact versions so every team member builds the same database behaviour:
+# SQLite DDL, CHECK constraints and generated columns depend on the Django
+# backend implementation, not only on the SQLite library.
+#
+Django==5.1.15
+# DRF 3.18 cannot be installed next to Django 5.1 (it requires a newer Django), so
+# this pins the pair that was actually installed and verified: 5.1.15 + 3.16.1.
+# Bumping one without the other will break pip's resolver.
+djangorestframework==3.16.1
+django-cors-headers==4.9.0
+
+# Seeding only (task B1). Not imported by the running app.
+# Version range on purpose: only the seed script needs it, so let pip pick a
+# compatible build instead of pinning a number nobody verified offline.
+Faker>=30
