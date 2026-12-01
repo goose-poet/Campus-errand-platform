@@ -116,7 +116,7 @@ WSGI_APPLICATION = 'campus_errand.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': Path(os.environ.get('DJANGO_DB_PATH', BASE_DIR / 'db.sqlite3')),
         'OPTIONS': {
             'timeout': 20,
             'init_command': (

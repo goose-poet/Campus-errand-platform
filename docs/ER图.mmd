@@ -1,0 +1,80 @@
+erDiagram
+    errand_user ||--o{ errand_task : requester_id
+    errand_user o|--o{ errand_task : runner_id
+    errand_user ||--o{ errand_bid : runner_id
+    errand_user o|--o{ errand_tasklog : actor_id
+    errand_user ||--o{ errand_wallettx : user_id
+    errand_user ||--o{ errand_review : reviewer_id
+    errand_user ||--o{ errand_review : reviewee_id
+    errand_user ||--o{ errand_dispute : opened_by_id
+    errand_user o|--o{ errand_dispute : handler_id
+    errand_task ||--o{ errand_taskitem : task_id
+    errand_task ||--o{ errand_bid : task_id
+    errand_task ||--o{ errand_tasklog : task_id
+    errand_task o|--o{ errand_wallettx : task_id
+    errand_task ||--o| errand_review : task_id
+    errand_task ||--o{ errand_dispute : task_id
+
+    errand_user {
+        int id PK
+        text username UK
+        text email UK
+        text phone UK
+        int credit_score
+        int balance_cents
+    }
+    errand_task {
+        int id PK
+        int requester_id FK
+        int runner_id FK
+        text category
+        text status
+        int reward_cents
+        int est_cost_cents
+        datetime deadline
+    }
+    errand_taskitem {
+        int id PK
+        int task_id FK
+        int quantity
+        int unit_price_cents
+        int line_total_cents
+    }
+    errand_bid {
+        int id PK
+        int task_id FK
+        int runner_id FK
+        int quoted_fee_cents
+        text status
+    }
+    errand_tasklog {
+        int id PK
+        int task_id FK
+        int actor_id FK
+        text from_status
+        text to_status
+        datetime created_at
+    }
+    errand_wallettx {
+        int id PK
+        int user_id FK
+        int task_id FK
+        text kind
+        int amount_cents
+        int balance_after_cents
+    }
+    errand_review {
+        int id PK
+        int task_id FK, UK
+        int reviewer_id FK
+        int reviewee_id FK
+        int rating
+    }
+    errand_dispute {
+        int id PK
+        int task_id FK
+        int opened_by_id FK
+        int handler_id FK
+        text reason
+        text status
+    }

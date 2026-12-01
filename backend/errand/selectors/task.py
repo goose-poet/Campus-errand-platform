@@ -34,6 +34,7 @@ from django.db import connection
 from django.db.models import Count, Q
 
 from errand.models import Category, Task, TaskStatus, Urgency
+from errand.selectors.metrics import STATUS_CONSISTENCY_SQL
 
 # Whitelisted sort orders: the only strings that get interpolated into SQL.
 # 中文：排序白名单——唯一允许拼进 SQL 的字符串。
@@ -361,16 +362,8 @@ def status_consistency(limit: int = 100) -> list:
     某处改了 `errand_task.status` 却没写日志——这正是日志表存在的意义。相关子查询的
     MAX(id) 由 idx_log_task(task_id, id) 承担，即使日志上万行也很便宜。
     """
-    sql = (
-        'SELECT t.id, t.status AS task_status, l.to_status AS last_log_status, t.runner_id '
-        'FROM errand_task t '
-        'JOIN errand_tasklog l ON l.id = ('
-        '     SELECT MAX(id) FROM errand_tasklog WHERE task_id = t.id) '
-        'WHERE t.status <> l.to_status '
-        'ORDER BY t.id LIMIT %s'
-    )
     with connection.cursor() as cur:
-        cur.execute(sql, [max(1, int(limit))])
+        cur.execute(STATUS_CONSISTENCY_SQL + ' LIMIT %s', [max(1, int(limit))])
         return [
             {
                 'task_id': row[0],
