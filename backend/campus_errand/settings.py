@@ -1,4 +1,4 @@
-"""Django settings for the Campus Errand Platform.
+"""[A13] Django settings for the Campus Errand Platform.
 
 Everything the database needs lives here: the SQLite connection options that make
 concurrent writes safe (WAL + IMMEDIATE transactions), the custom user model, the
@@ -22,7 +22,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # ---------------------------------------------------------------------------
-# Core
+# [A13] Core
 # ---------------------------------------------------------------------------
 def env_bool(name: str, default: bool) -> bool:
     """Read a boolean environment flag such as DEBUG=true."""
@@ -42,7 +42,7 @@ ALLOWED_HOSTS = [
 
 
 # ---------------------------------------------------------------------------
-# Applications
+# [A13] Applications
 #
 # No django.contrib.admin: the operator console is the React page (/admin), so the
 # admin site, messages and staticfiles apps are not needed and would only add
@@ -98,7 +98,7 @@ WSGI_APPLICATION = 'campus_errand.wsgi.application'
 
 
 # ---------------------------------------------------------------------------
-# Database
+# [A13] Database
 #
 # OPTIONS does the heavy lifting:
 #   timeout            20s of busy-wait before "database is locked" (busy_timeout)
@@ -150,7 +150,7 @@ AUTH_PASSWORD_VALIDATORS = []
 
 
 # ---------------------------------------------------------------------------
-# Internationalisation
+# [A13] Internationalisation
 #
 # The schema stores UTC text (see schema.sql). USE_TZ=True keeps Django's
 # adapters in UTC too, so Python datetime and stored text always agree.
@@ -166,7 +166,7 @@ STATIC_URL = 'static/'
 
 
 # ---------------------------------------------------------------------------
-# Django REST Framework
+# [A13] Django REST Framework
 #
 # TokenAuthentication only: the SPA sends `Authorization: Token <key>` and never
 # relies on cookies, which keeps CSRF out of the client code.
@@ -192,7 +192,7 @@ REST_FRAMEWORK = {
 
 
 # ---------------------------------------------------------------------------
-# CORS
+# [A13] CORS
 #
 # Only the Vite dev server may call the API from a browser. Credentials stay off
 # because authentication travels in the Authorization header, not in cookies.
@@ -211,7 +211,7 @@ CSRF_TRUSTED_ORIGINS = [
 
 
 # ---------------------------------------------------------------------------
-# Logging
+# [A13] Logging
 #
 # Money and state transitions log at INFO with the task id (see the service
 # layer). Console only - the project has no log aggregation.
