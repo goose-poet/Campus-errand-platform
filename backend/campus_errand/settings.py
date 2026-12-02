@@ -141,11 +141,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL = 'errand.User'
 
-# Password rules live in the serializer (F01: 8-64 chars, letters and digits).
-# Django's own validators are left empty so seeded demo accounts such as
-# `123456` are not rejected during data generation.
-# 中文：密码规则放在序列化器（F01：8–64 位、含字母与数字）。这里清空 Django 自带的
-# 校验器，避免种子数据里的演示账号（如 123456）被拒绝。
+# F01 applies length and common-password validators on new registrations.
 AUTH_PASSWORD_VALIDATORS = []
 
 

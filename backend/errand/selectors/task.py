@@ -40,9 +40,9 @@ from errand.selectors.metrics import STATUS_CONSISTENCY_SQL
 # 中文：排序白名单——唯一允许拼进 SQL 的字符串。
 SORTS = {
     'latest': 'created_at DESC, id DESC',
-    'reward': 'reward_cents DESC, created_at DESC',
-    'deadline': 'deadline ASC, created_at DESC',
-    'value': 'value_score DESC, created_at DESC',
+    'reward': 'reward_cents DESC, created_at DESC, id DESC',
+    'deadline': 'deadline ASC, created_at DESC, id DESC',
+    'value': 'value_score DESC, created_at DESC, id DESC',
 }
 
 VALID_CATEGORIES = set(Category.values)
@@ -169,8 +169,10 @@ def board_page(filters: dict | None = None, viewer=None) -> dict:
         where = ['status IN (%s)' % ','.join(['%s'] * len(statuses))]
         params = list(statuses)
 
-    if 'open' in statuses:
+    if statuses == ['open']:
         where.append("deadline > datetime('now')")
+    elif 'open' in statuses:
+        where.append("(status <> 'open' OR deadline > datetime('now'))")
 
     category = filters.get('category')
     if category:
@@ -196,6 +198,9 @@ def board_page(filters: dict | None = None, viewer=None) -> dict:
     with connection.cursor() as cur:
         cur.execute('SELECT COUNT(*) FROM v_task_board WHERE ' + where_sql, params)
         count = cur.fetchone()[0]
+        offset = (page - 1) * page_size
+        if offset >= count:
+            return _envelope(count, page, page_size)
 
         cur.execute(
             'SELECT id, title, category, status, reward_cents, est_cost_cents, '
@@ -205,7 +210,7 @@ def board_page(filters: dict | None = None, viewer=None) -> dict:
             'FROM v_task_board WHERE ' + where_sql +
             ' ORDER BY ' + sort_sql +
             ' LIMIT %s OFFSET %s',
-            params + [page_size, (page - 1) * page_size],
+            params + [page_size, offset],
         )
         columns = [c[0] for c in cur.description]
         rows = [dict(zip(columns, row)) for row in cur.fetchall()]
@@ -320,7 +325,10 @@ def my_tasks(viewer, role: str = 'requester', statuses=None,
     qs = qs.annotate(pending_bids=Count('bids', filter=Q(bids__status='pending')))
 
     total = qs.count()
-    window = qs[(page - 1) * page_size: page * page_size]
+    offset = (page - 1) * page_size
+    if offset >= total:
+        return _envelope(total, page, page_size)
+    window = qs[offset:offset + page_size]
 
     now = datetime.now(dt_timezone.utc)
     envelope = _envelope(total, page, page_size)

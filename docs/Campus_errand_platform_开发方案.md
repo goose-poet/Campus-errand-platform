@@ -779,7 +779,7 @@ Q5b 以流水净额减外部充值、加当前应托管额计算差额，与任�
 | C6 | `task_create` (F09)：`items[]` 校验、文印字段校验、调 `S19` 算价、调 `S01` | 同上 | C8 | 文印价由服务端算出 |
 | C7 | `task_detail` (F10)：按查看者裁剪 `contact_phone`、拼 `my_bid`、算 `has_review`、调 `S20` 给 `next_statuses` | 同上 | A14 | 非当事人看不到电话；已评价单 `has_review=true` |
 | C8 | `create_task` (S01)：CAS 冻结 → 建 task/items → 冻结流水 → `tasklog(open)` | `services/order_service.py` | A14 | 余额不足不产生任何行 |
-| C9 | `cancel_task` (S02) + `task_cancel` (F11)：仅 `open/matched`，全额退款 | 同上 + `views/task_views.py` | C8 | 取消后余额复原 |
+| C9 | `cancel_task` (S02) + `task_cancel` (F11)：仅 `open` 可由发布者直接取消并全额退款；`matched` 返回 409 | 同上 + `views/task_views.py` | C8 | 取消后余额复原 |
 | C10 | `task_mine` (F12)：按 `role` 切 `requester_id`/`runner_id`，分页 | `views/task_views.py` | A14 | 两 Tab 数据正确 |
 | C11 | `submit_bid` (S05) + `bid_create` (F15)：资质/状态/时限校验，`quoted ≤ reward` | `services/bid_service.py` | C8 | 自己发单投标被拒 |
 | C12 | `accept_bid` (S06) + `bid_accept` (F17)：**CAS 更新** + 其余置 `rejected` | 同上 | C8 | 并发出 1 成功 19 冲突 |
