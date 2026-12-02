@@ -6,18 +6,18 @@ Three pieces live here because settings.py points at them:
     api_exception_handler  turns every error into {code, message, fields?}
     StandardPagination     turns every list into {count, page, page_size, results}
 
-Task C16 appends the small helpers (paginate, parse_datetime, escape_like,
-retry_on_locked, log_event) to this same module.
+List selectors and transactional services also share the C16 helpers here.
 
 Identifiers stay English; the user-facing ``message`` is Chinese on purpose - the
 API contract in the plan shows Chinese text there, and the SPA renders it as-is.
 
 中文：本模块放三样 settings.py 会引用的基础设施——服务层唯一的拒绝方式 `BusinessError`、
 把所有错误统一成 `{code, message, fields?}` 的 `api_exception_handler`、把所有列表统一成
-`{count, page, page_size, results}` 的 `StandardPagination`。任务 C16 会把小工具
-（paginate / parse_datetime / escape_like / retry_on_locked / log_event）追加到同一个文件。
+`{count, page, page_size, results}` 的 `StandardPagination`。列表查询和事务服务也从这里复用 C16 工具。
 标识符保持英文；面向用户的 `message` 故意用中文——方案里的接口契约就是中文文案，前端直接展示。
 """
+
+from datetime import datetime, timezone as dt_timezone
 
 from rest_framework import status
 from rest_framework.exceptions import (
@@ -31,6 +31,12 @@ from rest_framework.exceptions import (
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
+
+from errand.models import TaskLog
+from errand.services.sqlite_retry import retry_on_locked as retry_on_locked
+
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 50
 
 # HTTP status implied by each contract code (see the API section of the plan).
 # 中文：契约里的错误码对应的 HTTP 状态码。
@@ -75,9 +81,44 @@ class BusinessError(Exception):
 class StandardPagination(PageNumberPagination):
     """20 rows per page, client may ask for up to 50 via ?page_size=."""
 
-    page_size = 20
+    page_size = DEFAULT_PAGE_SIZE
     page_size_query_param = 'page_size'
-    max_page_size = 50
+    max_page_size = MAX_PAGE_SIZE
+
+
+def paginate(page=1, page_size=DEFAULT_PAGE_SIZE):
+    """Coerce pagination input into the contract's bounds (1..50 per page)."""
+    try:
+        page = max(1, int(page))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        page_size = int(page_size)
+    except (TypeError, ValueError):
+        page_size = DEFAULT_PAGE_SIZE
+    page_size = min(max(1, page_size), MAX_PAGE_SIZE)
+    return page, page_size
+
+
+def parse_datetime(value):
+    """Read a SQLite UTC timestamp or ISO timestamp as an aware datetime."""
+    if value is None or value == '':
+        return None
+    parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt_timezone.utc)
+    return parsed
+
+
+def escape_like(text: str) -> str:
+    """Escape LIKE wildcards so a user typing % cannot widen the search."""
+    return text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
+def log_event(task_id, actor, from_status, to_status, note=None):
+    """Append a transition in the caller's transaction."""
+    return TaskLog.objects.create(task_id=task_id, actor=actor, from_status=from_status,
+                                  to_status=to_status, note=note)
 
 
 def _flatten_validation(detail):

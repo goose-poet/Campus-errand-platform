@@ -6,12 +6,11 @@ from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
-from errand.models import Bid, BidStatus, Review, Task, TaskLog, TaskStatus, User
-from errand.utils import BusinessError
+from errand.models import Bid, BidStatus, Task, TaskStatus, User
+from errand.serializers.bid import BidSerializer
+from errand.serializers.task import task_detail_data
+from errand.utils import BusinessError, log_event, retry_on_locked
 from .bid_rules import BidRuleViolation, validate_bid, validate_selection
-from .rules import OrderState, Viewer
-from .sqlite_retry import retry_on_locked
-from .task_detail import detail_viewer_fields
 
 
 _ERRORS = {
@@ -40,14 +39,6 @@ def retry_transaction(operation):
     return run
 
 
-def bid_data(bid):
-    return {
-        'id': bid.pk, 'runner_id': bid.runner_id, 'runner_name': bid.runner.username,
-        'runner_rating': bid.runner.rating_avg, 'quoted_fee_cents': bid.quoted_fee_cents,
-        'eta_minutes': bid.eta_minutes, 'status': bid.status,
-    }
-
-
 def get_task(task_id):
     try:
         return Task.objects.get(pk=task_id)
@@ -60,7 +51,7 @@ def list_bids(viewer, task_id):
     bids = task.bids.select_related('runner')
     if viewer.pk != task.requester_id:
         bids = bids.filter(runner=viewer)
-    return [bid_data(bid) for bid in bids.order_by('created_at', 'pk')]
+    return BidSerializer(bids.order_by('created_at', 'pk'), many=True).data
 
 
 @retry_transaction
@@ -77,34 +68,7 @@ def submit_bid(runner, task_id, eta_minutes, quoted_fee_cents, message):
         raise BusinessError(*_ERRORS[exc.reason]) from exc
     bid = Bid.objects.create(task=task, runner=runner, eta_minutes=eta_minutes,
                              quoted_fee_cents=quoted_fee_cents, message=message)
-    return bid_data(bid)
-
-
-def task_detail_data(task, viewer):
-    fields = ('id', 'title', 'description', 'category', 'pickup_location', 'dropoff_location',
-              'status', 'urgency', 'requester_id', 'runner_id', 'reward_cents', 'est_cost_cents',
-              'deadline', 'accepted_at', 'created_at', 'completed_at', 'cancelled_at', 'cancel_reason', 'version', 'print_pages', 'print_copies',
-              'print_color', 'print_paper', 'print_duplex', 'print_price_cents')
-    detail = {field: getattr(task, field) for field in fields}
-    detail.update(
-        pending_bids=task.bids.filter(status=BidStatus.PENDING).count(),
-        minutes_left=round((task.deadline-timezone.now()).total_seconds()/60),
-        items=list(task.items.order_by('pk').values('id', 'item_name', 'quantity', 'unit_price_cents',
-                                                    'line_total_cents', 'note')),
-        timeline=list(task.logs.order_by('created_at', 'pk').values(
-            'id', 'actor_id', 'from_status', 'to_status', 'note', 'created_at')),
-    )
-    own_bids = []
-    if viewer.pk != task.requester_id:
-        own_bid = task.bids.select_related('runner').filter(runner=viewer).first()
-        if own_bid:
-            own_bids.append({**bid_data(own_bid), 'task_id': task.pk})
-    detail.update(detail_viewer_fields(
-        task_id=task.pk, task=OrderState(task.status, task.requester_id, task.runner_id),
-        viewer=Viewer(viewer.pk), contact_phone=task.contact_phone, bids=own_bids,
-        has_review=Review.objects.filter(task=task).exists(),
-    ))
-    return detail
+    return BidSerializer(bid).data
 
 
 @retry_transaction
@@ -129,7 +93,6 @@ def accept_bid(requester, bid_id):
     bid.status = BidStatus.ACCEPTED
     bid.save(update_fields=['status'])
     task.bids.filter(status=BidStatus.PENDING).update(status=BidStatus.REJECTED)
-    TaskLog.objects.create(task=task, actor=requester, from_status=TaskStatus.OPEN,
-                           to_status=TaskStatus.MATCHED)
+    log_event(task.pk, requester, TaskStatus.OPEN, TaskStatus.MATCHED)
     task.refresh_from_db()
     return task_detail_data(task, requester)

@@ -51,4 +51,14 @@ F08 和 F12 都支持逗号分隔的多状态，返回 count、page、page_size�
 - [投标、结算、角色可见性及并发选人测试](../backend/errand/tests/test_bid_http.py)
 - [投标页面](../frontend/src/pages/TaskDetailPage.tsx)
 
-当前联验范围到选人、取消及钱包服务。配送与确认收货的完整 HTTP 演示需接入履约模块后再录制。
+## C 与 D 的集成进度
+
+按开发方案 §4.2 的“方法 + 路径”计数，当前 C 的 12 项和 D 的钱包 F23、F24、F25 共 15 项已经挂载。D 分支核对版本为 `c0b57bf`。其余 5 项分别是 F13 履约推进、F19 评价、F21 申诉、F28 后台统计、F33 纠纷裁决。
+
+[订单跨模块测试](../backend/errand/tests/test_order_flow.py)第一例从充值开始，验证真实建单、冻结、两人投标、选人及钱包流水。第二例覆盖跳步、越权推进、采购、配送、确认收货、分账和重复确认。当前缺少 F13 路由，该例会明确显示 skipped；接入后同一命令自动执行。可从 backend 运行 `../.venv/bin/python manage.py test errand.tests.test_order_flow -v 2`。
+
+- [公共权限矩阵](../backend/errand/tests/test_permissions.py)
+- [公共工具及边界测试](../backend/errand/tests/test_utils.py)
+- [用户、订单与投标序列化](../backend/errand/serializers)
+- [15 项路由方法核对](../backend/errand/tests/test_url_contract.py)
+- [钱包接口和复测入口](F23-F25-wallet-api.md)

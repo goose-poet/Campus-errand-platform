@@ -2,9 +2,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from errand.selectors.task import board_page, my_tasks
+from errand.serializers.task import BoardQuery, CancelInput, CreateInput, MineQuery
 from errand.services.order_service import cancel_task, create_task
-from .order_inputs import CancelInput, CreateInput
-from .task_queries import BoardQuery, MineQuery
 
 
 @api_view(['GET', 'HEAD', 'POST'])
@@ -13,7 +12,6 @@ def task_collection(request):
         form = BoardQuery(data=request.query_params)
         form.is_valid(raise_exception=True)
         return Response(board_page(form.validated_data, viewer=request.user))
-
 
     form = CreateInput(data=request.data)
     form.is_valid(raise_exception=True)

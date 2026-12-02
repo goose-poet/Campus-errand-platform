@@ -1,10 +1,11 @@
-from django.urls import path
+from django.urls import include, path
 
 from .views import accounts
 from .views.orders import task_cancel, task_collection, task_mine
 from .views.bids import bid_accept, task_bids, task_detail
 
 urlpatterns = [
+    path('', include('errand.wallet_urls')),
     path('auth/register/', accounts.register, name='register'),
     path('auth/login/', accounts.login, name='login'),
     path('auth/logout/', accounts.logout, name='logout'),

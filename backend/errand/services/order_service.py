@@ -2,9 +2,11 @@
 from django.db.models import F
 from django.utils import timezone
 
-from errand.models import BidStatus, Task, TaskItem, TaskLog, TaskStatus
-from errand.utils import BusinessError
-from .bid_service import get_task, task_detail_data, retry_transaction
+from errand.models import BidStatus, Task, TaskItem, TaskStatus
+from errand.permissions import is_requester
+from errand.serializers.task import task_detail_data
+from errand.utils import BusinessError, log_event
+from .bid_service import get_task, retry_transaction
 from .rules import InvalidTransition, OrderState, Viewer, assert_user_action
 from .wallet_service import freeze, refund_escrow
 
@@ -18,14 +20,14 @@ def create_task(requester, payload):
     # back with the rest of the outer transaction.
     balance = freeze(requester, task, task.escrow_cents)
     TaskItem.objects.bulk_create([TaskItem(task=task, **item) for item in items])
-    TaskLog.objects.create(task=task, actor=requester, to_status=TaskStatus.OPEN)
+    log_event(task.pk, requester, None, TaskStatus.OPEN)
     return {**task_detail_data(task, requester), 'wallet_balance_cents': balance}
 
 
 @retry_transaction
 def cancel_task(actor, task_id, reason):
     task = get_task(task_id)
-    if actor.pk != task.requester_id:
+    if not is_requester(actor, task):
         raise BusinessError('FORBIDDEN', '仅发布者可取消订单。')
     try:
         assert_user_action(OrderState(task.status, task.requester_id, task.runner_id),
@@ -41,7 +43,6 @@ def cancel_task(actor, task_id, reason):
         raise BusinessError('INVALID_STATE', '订单状态已变化。')
     amount = refund_escrow(task)
     task.bids.filter(status=BidStatus.PENDING).update(status=BidStatus.REJECTED)
-    TaskLog.objects.create(task=task, actor=actor, from_status=TaskStatus.OPEN,
-                           to_status=TaskStatus.CANCELLED, note=reason)
+    log_event(task.pk, actor, TaskStatus.OPEN, TaskStatus.CANCELLED, note=reason)
     task.refresh_from_db()
     return {**task_detail_data(task, actor), 'refund_cents': amount}

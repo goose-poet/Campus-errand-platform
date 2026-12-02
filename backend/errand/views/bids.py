@@ -2,7 +2,8 @@ from rest_framework.decorators import api_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from errand.services.bid_service import accept_bid, get_task, list_bids, submit_bid, task_detail_data
+from errand.serializers.task import task_detail_data
+from errand.services.bid_service import accept_bid, get_task, list_bids, submit_bid
 
 
 @api_view(['GET', 'POST'])

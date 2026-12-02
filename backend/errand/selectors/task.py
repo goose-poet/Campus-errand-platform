@@ -35,6 +35,7 @@ from django.db.models import Count, Q
 
 from errand.models import Category, Task, TaskStatus, Urgency
 from errand.selectors.metrics import STATUS_CONSISTENCY_SQL
+from errand.utils import DEFAULT_PAGE_SIZE, escape_like, paginate, parse_datetime
 
 # Whitelisted sort orders: the only strings that get interpolated into SQL.
 # 中文：排序白名单——唯一允许拼进 SQL 的字符串。
@@ -48,10 +49,6 @@ SORTS = {
 VALID_CATEGORIES = set(Category.values)
 VALID_STATUSES = set(TaskStatus.values)
 VALID_URGENCIES = set(Urgency.values)
-
-DEFAULT_PAGE_SIZE = 20
-MAX_PAGE_SIZE = 50
-
 
 def value_score_sql(prefix: str = '') -> str:
     """Reward per remaining hour, floored at 30 minutes.
@@ -75,41 +72,12 @@ def value_score_sql(prefix: str = '') -> str:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def _parse_utc(value):
-    """Turn stored UTC text into an aware datetime (or None)."""
-    if value in (None, ''):
-        return None
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=dt_timezone.utc)
-    text = str(value).replace('T', ' ').split('.')[0]
-    return datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=dt_timezone.utc)
-
-
-def _escape_like(text: str) -> str:
-    """Escape LIKE wildcards so a user typing % cannot widen the search."""
-    return text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-
-
 def _minutes_left(deadline, now=None):
     """Remaining minutes, negative when overdue (same unit as v_task_board)."""
     if deadline is None:
         return None
     now = now or datetime.now(dt_timezone.utc)
     return int(round((deadline - now).total_seconds() / 60))
-
-
-def _clamp_page(page, page_size):
-    """Coerce pagination input into the contract's bounds (1..50 per page)."""
-    try:
-        page = max(1, int(page))
-    except (TypeError, ValueError):
-        page = 1
-    try:
-        page_size = int(page_size)
-    except (TypeError, ValueError):
-        page_size = DEFAULT_PAGE_SIZE
-    page_size = min(max(1, page_size), MAX_PAGE_SIZE)
-    return page, page_size
 
 
 def _envelope(count, page, page_size):
@@ -145,7 +113,7 @@ def board_page(filters: dict | None = None, viewer=None) -> dict:
     视图时不会加。
     """
     filters = filters or {}
-    page, page_size = _clamp_page(
+    page, page_size = paginate(
         filters.get('page', 1), filters.get('page_size', DEFAULT_PAGE_SIZE)
     )
     statuses = _status_list(filters.get('status'))
@@ -191,7 +159,7 @@ def board_page(filters: dict | None = None, viewer=None) -> dict:
     keyword = (filters.get('q') or '').strip()
     if keyword:
         where.append("title LIKE %s ESCAPE '\\'")
-        params.append('%' + _escape_like(keyword) + '%')
+        params.append('%' + escape_like(keyword) + '%')
 
     where_sql = ' AND '.join(where)
 
@@ -229,9 +197,9 @@ def _shape_board_row(row):
         'status': row['status'],
         'reward_cents': row['reward_cents'],
         'est_cost_cents': row['est_cost_cents'],
-        'deadline': _parse_utc(row['deadline']),
+        'deadline': parse_datetime(row['deadline']),
         'urgency': row['urgency'],
-        'created_at': _parse_utc(row['created_at']),
+        'created_at': parse_datetime(row['created_at']),
         'requester_id': row['requester_id'],
         'requester_name': row['requester_name'],
         'requester_credit': row['requester_credit'],
@@ -252,10 +220,7 @@ def recommend_for_runner(runner, limit: int = 20) -> list:
     中文：给跑腿员推荐可接单——排除自己发布的、自己已投标的，再按"每小时悬赏"排序，
     `limit` 收敛在 1–50。
     """
-    try:
-        limit = min(max(1, int(limit)), MAX_PAGE_SIZE)
-    except (TypeError, ValueError):
-        limit = DEFAULT_PAGE_SIZE
+    _, limit = paginate(page_size=limit)
 
     sql = (
         'SELECT t.id, t.title, t.category, t.reward_cents, t.est_cost_cents, '
@@ -280,7 +245,7 @@ def recommend_for_runner(runner, limit: int = 20) -> list:
     now = datetime.now(dt_timezone.utc)
     results = []
     for row in rows:
-        deadline = _parse_utc(row['deadline'])
+        deadline = parse_datetime(row['deadline'])
         results.append({
             'id': row['id'],
             'title': row['title'],
@@ -289,7 +254,7 @@ def recommend_for_runner(runner, limit: int = 20) -> list:
             'est_cost_cents': row['est_cost_cents'],
             'deadline': deadline,
             'urgency': row['urgency'],
-            'created_at': _parse_utc(row['created_at']),
+            'created_at': parse_datetime(row['created_at']),
             'requester_id': row['requester_id'],
             'requester_name': row['requester_name'],
             'minutes_left': _minutes_left(deadline, now),
@@ -311,7 +276,7 @@ def my_tasks(viewer, role: str = 'requester', statuses=None,
     中文：F12 的"我的订单"，按发布者或接单者过滤，最新在前。`role` 只接受
     requester/runner，其他值按 requester 处理——这个参数是界面 Tab，不是权限边界。
     """
-    page, page_size = _clamp_page(page, page_size)
+    page, page_size = paginate(page, page_size)
     if role not in ('requester', 'runner'):
         role = 'requester'
 

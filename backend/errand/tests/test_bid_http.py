@@ -144,6 +144,10 @@ class BidHTTPTests(LiveServerTestCase):
         for person, eta in ((1, 1), (2, 600)):
             status, data = self.submit(person, eta_minutes=eta, quoted_fee_cents=500, message='x'*255)
             self.assertEqual(status, 201, data)
+            self.assertEqual(set(data), {
+                'id', 'runner_id', 'runner_name', 'runner_rating', 'quoted_fee_cents',
+                'eta_minutes', 'status',
+            })
             self.assertEqual(data['runner_id'], self.people[person].pk)
             self.assertEqual(data['runner_rating'], 0.0)
             self.assertEqual(data['eta_minutes'], eta)
