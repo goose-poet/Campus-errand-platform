@@ -1,0 +1,27 @@
+# 履约 + 结算链路实测（2026-12-03 12:29:39）
+# 后端 = part-A + D-2 patches/0001、0002；库 = seed_demo 标准种子
+
+## 1) student01 发布 ¥20 悬赏
+{"id": 508, "status": "open", "reward_cents": 2000, "escrow_cents": null, "wallet_balance_cents": 145400}
+
+## 2) runner02 投标
+{"id":1202,"runner_id":5,"runner_name":"runner02","runner_rating":3.69,"quoted_fee_cents":2000,"eta_minutes":30,"status":"pending"}
+
+
+## 3) student01 选人
+{"id": 508, "status": "matched", "runner_id": 5, "runner_name": null}
+
+## 4) runner02 推进 → purchasing
+{"id": 508, "status": "purchasing", "next_statuses": ["delivering"]}
+
+## 4) runner02 推进 → delivering
+{"id": 508, "status": "delivering", "next_statuses": []}
+
+## 5) student01 确认收货（触发结算）
+{"id": 508, "status": "completed", "next_statuses": []}
+
+## 6) runner02 钱包（应见 escrow_release_in = 1800 分 = 90%）
+[{"id": 1514, "task_id": 508, "kind": "escrow_release_in", "amount_cents": 1800, "balance_after_cents": 90864, "created_at": "2026-12-03T04:29:39.408883Z"}]
+
+## 7) student01 评价
+{"id":142,"task_id":508,"reviewer_id":3,"reviewee_id":5,"rating":5,"tags":["准时"],"comment":"很快","created_at":"2026-12-03T04:29:39.445488Z"}

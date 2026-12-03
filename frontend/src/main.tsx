@@ -1,5 +1,23 @@
-import { createRoot } from 'react-dom/client'
-import App from './App'
-import './index.css'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
 
-createRoot(document.getElementById('root')!).render(<App/>)
+import App from './App';
+import { ToastProvider } from './components/common/Toast';
+import { AuthProvider } from './contexts/AuthContext';
+import './index.css';
+
+const container = document.getElementById('root');
+if (!container) throw new Error('找不到 #root 挂载点，检查 index.html。');
+
+createRoot(container).render(
+  <StrictMode>
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

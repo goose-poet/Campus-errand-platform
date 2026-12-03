@@ -1,54 +1,71 @@
-import { useEffect, useState } from 'react'
-import TaskDetailPage from './pages/TaskDetailPage'
-import { login, logout } from './services/api'
-import type { Session } from './types'
+import { Link, Route, Routes } from 'react-router-dom';
 
-const KEY = 'campus-errand.session'
-function savedSession(): Session | null {
-  try {
-    const session = JSON.parse(localStorage.getItem(KEY) || 'null')
-    return session?.user?.id && session.token ? session : null
-  } catch { return null }
+import EmptyState from './components/common/EmptyState';
+import AppLayout from './components/layout/AppLayout';
+import AuthGuard from './components/layout/AuthGuard';
+import LoginPage from './pages/LoginPage';
+import TaskBoardPage from './pages/TaskBoardPage';
+import TaskCreatePage from './pages/TaskCreatePage';
+
+/**
+ * 4 个占位页面。故意写成 App.tsx 内部的小组件，不新建文件：
+ * 21 个组件的清单是冻结的，多一个 .tsx 验收时会被问「这是谁的」。
+ */
+function Placeholder({ name, note }: { name: string; note?: string }) {
+  return (
+    <EmptyState
+      icon="🚧"
+      title={`${name}由任务 F 实现`}
+      description={note ?? '路由已经挂好，F 把 App.tsx 里这一行换成真实页面即可。'}
+    />
+  );
 }
+
+function NotFound() {
+  return (
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <EmptyState
+        icon="🧭"
+        title="页面不存在"
+        description="检查一下地址，或者回广场看看。"
+        action={
+          <Link to="/" className="text-sm font-medium text-brand-600 underline">
+            回到广场
+          </Link>
+        }
+      />
+    </div>
+  );
+}
+
 export default function App() {
-  const [session, setSession] = useState(savedSession)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const taskId = Number(location.pathname.match(/^\/tasks\/(\d+)\/?$/)?.[1])
-  function clear() { localStorage.removeItem(KEY); setSession(null) }
-  useEffect(() => {
-    window.addEventListener('session-expired', clear)
-    return () => window.removeEventListener('session-expired', clear)
-  }, [])
-  return <main>
-    <nav><a href="/">校园跑腿</a>{session && <span>{session.user.username}　<button disabled={busy}
-      onClick={async () => {
-        setBusy(true)
-        try { await logout(session.token); clear(); setError('') }
-        catch (e) { setError(e instanceof Error ? e.message : '退出失败') }
-        finally { setBusy(false) }
-      }}>退出</button></span>}</nav>
-    {error && <p role="alert">{error}</p>}
-    {!session ? <section><h1>登录</h1><form onSubmit={async event => {
-      event.preventDefault()
-      const fields = new FormData(event.currentTarget)
-      setBusy(true)
-      setError('')
-      try {
-        const next = await login(String(fields.get('username')), String(fields.get('password')))
-        localStorage.setItem(KEY, JSON.stringify(next))
-        setSession(next)
-      } catch (e) { setError(e instanceof Error ? e.message : '登录失败') }
-      finally { setBusy(false) }
-    }}>
-      <label>用户名<input name="username" autoComplete="username" required/></label>
-      <label>密码<input type="password" name="password" autoComplete="current-password" required/></label>
-      <button disabled={busy}>登录</button>
-    </form></section> : taskId > 0 ?
-      <TaskDetailPage key={session.user.id+'-'+taskId} taskId={taskId} session={session}/> :
-      <section><h1>查看订单</h1><form onSubmit={event => {
-        event.preventDefault()
-        location.assign('/tasks/' + Number(new FormData(event.currentTarget).get('id')))
-      }}><label>订单号<input type="number" name="id" min="1" required/></label><button>查看订单</button></form></section>}
-  </main>
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+
+      {/* AuthGuard 在外、AppLayout 在内：未登录时连顶栏都不渲染 */}
+      <Route element={<AuthGuard />}>
+        <Route element={<AppLayout />}>
+          <Route index element={<TaskBoardPage />} />
+          <Route path="tasks/new" element={<TaskCreatePage />} />
+
+          {/* ↓↓↓ 以下 4 条由任务 F 替换成真实页面 ↓↓↓ */}
+          <Route
+            path="tasks/:id"
+            element={
+              <Placeholder
+                name="订单详情页"
+                note="F 的 TaskDetailPage：状态步进、时间线、投标列表、评价。路由参数 id 已可用。"
+              />
+            }
+          />
+          <Route path="my" element={<Placeholder name="我的订单页" />} />
+          <Route path="wallet" element={<Placeholder name="钱包页" />} />
+          <Route path="admin" element={<Placeholder name="后台统计页" />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
 }

@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "build",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "jsx": "react-jsx",
+    "isolatedModules": false,
+    "sourceMap": false
+  },
+  "include": ["src"],
+  "exclude": ["src/main.tsx", "src/vite-env.d.ts"]
+}
