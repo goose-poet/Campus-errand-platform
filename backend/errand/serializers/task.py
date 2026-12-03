@@ -11,6 +11,13 @@ from .bid import BidSerializer
 from .fields import TextField
 
 
+class StatusInput(serializers.Serializer):
+    to_status = serializers.ChoiceField(choices=(
+        TaskStatus.PURCHASING, TaskStatus.DELIVERING, TaskStatus.COMPLETED,
+    ))
+    note = TextField(max_length=255, required=False, allow_blank=True)
+
+
 class PageQuery(serializers.Serializer):
     page = serializers.IntegerField(default=1)
     page_size = serializers.IntegerField(default=DEFAULT_PAGE_SIZE)

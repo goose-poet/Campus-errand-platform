@@ -2,8 +2,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from errand.selectors.task import board_page, my_tasks
-from errand.serializers.task import BoardQuery, CancelInput, CreateInput, MineQuery
-from errand.services.order_service import cancel_task, create_task
+from errand.serializers.task import BoardQuery, CancelInput, CreateInput, MineQuery, StatusInput
+from errand.services.order_service import advance_status, cancel_task, create_task
 
 
 @api_view(['GET', 'HEAD', 'POST'])
@@ -32,3 +32,10 @@ def task_mine(request):
     query = form.validated_data
     return Response(my_tasks(request.user, role=query['role'], statuses=query.get('status'),
                              page=query['page'], page_size=query['page_size']))
+
+
+@api_view(['POST'])
+def task_status(request, task_id):
+    form = StatusInput(data=request.data)
+    form.is_valid(raise_exception=True)
+    return Response(advance_status(request.user, task_id, **form.validated_data))

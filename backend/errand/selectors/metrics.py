@@ -122,3 +122,24 @@ def category_fulfilment(days=30):
     if type(days) is not int or days < 1:
         raise ValueError("days must be a positive integer")
     return _select(CATEGORY_FULFILMENT_SQL, (days,))
+
+
+def admin_metrics(days):
+    """Daily KPIs refer to the latest nonempty UTC creation date in the window."""
+    from django.db.models import F, Sum
+    from errand.models import Task, TxKind, WalletTx
+
+    daily = daily_metrics(days)
+    latest = next((row for row in reversed(daily) if row['total']), daily[-1])
+    cohort = Task.objects.filter(created_at__date=latest['d'], status='completed')
+    late = cohort.filter(completed_at__gt=F('deadline')).count()
+    amounts = dict(WalletTx.objects.filter(task__in=cohort, kind__in=(
+        TxKind.ESCROW_RELEASE_IN, TxKind.COMMISSION
+    )).values_list('kind').annotate(amount=Sum('amount_cents')).order_by())
+    return {
+        'kpi_date': latest['d'], 'total_tasks': latest['total'],
+        'completion_rate': latest['completion_rate'],
+        'late_rate': round(100 * late / latest['completed'], 2) if latest['completed'] else 0.0,
+        'gmv_cents': sum(amounts.values()), 'commission_cents': amounts.get(TxKind.COMMISSION, 0),
+        'daily': daily, 'categories': category_fulfilment(days), 'runner_rank': runner_rank(),
+    }
