@@ -1,0 +1,273 @@
+From 2768971700259942cc2d45eb28774282f88fa395 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Wed, 2 Dec 2026 22:40:09 -0500
+Subject: [PATCH 1/2] Complete order fulfilment and settle receipts atomically
+ through F13
+
+---
+ backend/errand/serializers/task.py       |  7 +++
+ backend/errand/services/order_service.py | 54 +++++++++++++++--
+ backend/errand/tests/test_order_flow.py  | 77 +++++++++++++++++++-----
+ backend/errand/urls.py                   |  3 +-
+ backend/errand/views/orders.py           | 11 +++-
+ 5 files changed, 130 insertions(+), 22 deletions(-)
+
+diff --git a/backend/errand/serializers/task.py b/backend/errand/serializers/task.py
+index 103dc7d..32fda53 100644
+--- a/backend/errand/serializers/task.py
++++ b/backend/errand/serializers/task.py
+@@ -11,6 +11,13 @@ from .bid import BidSerializer
+ from .fields import TextField
+ 
+ 
++class StatusInput(serializers.Serializer):
++    to_status = serializers.ChoiceField(choices=(
++        TaskStatus.PURCHASING, TaskStatus.DELIVERING, TaskStatus.COMPLETED,
++    ))
++    note = TextField(max_length=255, required=False, allow_blank=True)
++
++
+ class PageQuery(serializers.Serializer):
+     page = serializers.IntegerField(default=1)
+     page_size = serializers.IntegerField(default=DEFAULT_PAGE_SIZE)
+diff --git a/backend/errand/services/order_service.py b/backend/errand/services/order_service.py
+index 301fe7b..3d77fb7 100644
+--- a/backend/errand/services/order_service.py
++++ b/backend/errand/services/order_service.py
+@@ -1,14 +1,15 @@
+-"""Creation and owner cancellation share one transaction with D's wallet ledger."""
++"""Order lifecycle transitions share one transaction with D's wallet ledger."""
+ from django.db.models import F
++from django.db.models.functions import Least
+ from django.utils import timezone
+ 
+-from errand.models import BidStatus, Task, TaskItem, TaskStatus
++from errand.models import BidStatus, Task, TaskItem, TaskStatus, User
+ from errand.permissions import is_requester
+ from errand.serializers.task import task_detail_data
+ from errand.utils import BusinessError, log_event
+ from .bid_service import get_task, retry_transaction
+-from .rules import InvalidTransition, OrderState, Viewer, assert_user_action
+-from .wallet_service import freeze, refund_escrow
++from .rules import ActionForbidden, InvalidTransition, OrderState, Viewer, assert_user_action
++from .wallet_service import freeze, refund_escrow, release
+ 
+ 
+ @retry_transaction
+@@ -46,3 +47,48 @@ def cancel_task(actor, task_id, reason):
+     log_event(task.pk, actor, TaskStatus.OPEN, TaskStatus.CANCELLED, note=reason)
+     task.refresh_from_db()
+     return {**task_detail_data(task, actor), 'refund_cents': amount}
++
++
++def _transition(actor, task_id, target, note):
++    task = get_task(task_id)
++    previous = task.status
++    try:
++        assert_user_action(OrderState(previous, task.requester_id, task.runner_id),
++                           Viewer(actor.pk), 'advance', target)
++    except ActionForbidden as exc:
++        raise BusinessError('FORBIDDEN', str(exc)) from exc
++    except InvalidTransition as exc:
++        raise BusinessError('INVALID_STATE', str(exc)) from exc
++
++    fields = {'status': target, 'version': F('version') + 1}
++    if target == TaskStatus.COMPLETED:
++        fields['completed_at'] = timezone.now()
++    changed = Task.objects.filter(pk=task.pk, status=previous, version=task.version).update(**fields)
++    if changed != 1:
++        raise BusinessError('INVALID_STATE', '订单状态已变化。')
++    task.refresh_from_db()
++    log_event(task.pk, actor, previous, target, note=note)
++    return task
++
++
++@retry_transaction
++def confirm_receipt(requester, task_id, note=None):
++    task = _transition(requester, task_id, TaskStatus.COMPLETED, note)
++    release(task)
++    User.objects.filter(pk=task.runner_id).update(
++        completed_orders=F('completed_orders') + 1,
++        credit_score=Least(F('credit_score') + 1, 150),
++    )
++    return task_detail_data(task, requester)
++
++
++@retry_transaction
++def _advance_delivery(actor, task_id, to_status, note):
++    task = _transition(actor, task_id, to_status, note)
++    return task_detail_data(task, actor)
++
++
++def advance_status(actor, task_id, to_status, note=None):
++    if to_status == TaskStatus.COMPLETED:
++        return confirm_receipt(actor, task_id, note)
++    return _advance_delivery(actor, task_id, to_status, note)
+diff --git a/backend/errand/tests/test_order_flow.py b/backend/errand/tests/test_order_flow.py
+index 26d78aa..f1b977d 100644
+--- a/backend/errand/tests/test_order_flow.py
++++ b/backend/errand/tests/test_order_flow.py
+@@ -1,12 +1,14 @@
+ """Cross-module acceptance on real HTTP, a file database and D's wallet."""
++from concurrent.futures import ThreadPoolExecutor
+ from datetime import timedelta
++from threading import Barrier
+ 
+ from django.test import LiveServerTestCase
+-from django.urls import Resolver404, resolve
+ from django.utils import timezone
+ from rest_framework.authtoken.models import Token
+ 
+-from errand.models import TaskLog, User, WalletTx
++from errand.models import Task, TaskLog, User, WalletTx
++from errand.services.wallet_service import escrow_mismatches, ledger_conservation_gap, reconcile_mismatches
+ from .test_bid_http import request
+ 
+ 
+@@ -24,16 +26,16 @@ class OrderFlowTests(LiveServerTestCase):
+         self.assertEqual(status, expected, (method, path, body))
+         return body
+ 
+-    def matched_order(self):
+-        self.call('publisher', 'POST', 'wallet/topup/', 200, {'amount_cents': 2000})
++    def matched_order(self, reward=500, budget=200, quote=400, topup=2000):
++        self.call('publisher', 'POST', 'wallet/topup/', 200, {'amount_cents': topup})
+         task = self.call('publisher', 'POST', 'tasks/', 201, {
+             'title': '领取图书', 'category': 'document',
+             'pickup_location': '图书馆', 'dropoff_location': '书院',
+-            'reward_cents': 500, 'est_cost_cents': 200,
++            'reward_cents': reward, 'est_cost_cents': budget,
+             'deadline': (timezone.now() + timedelta(hours=2)).isoformat(),
+         })
+         bids = f"tasks/{task['id']}/bids/"
+-        winner = self.call('winner', 'POST', bids, 201, {'eta_minutes': 15, 'quoted_fee_cents': 400})
++        winner = self.call('winner', 'POST', bids, 201, {'eta_minutes': 15, 'quoted_fee_cents': quote})
+         self.call('second', 'POST', bids, 201, {'eta_minutes': 20})
+         self.call('publisher', 'POST', f"bids/{winner['id']}/accept/", 200)
+         self.assertCountEqual([row['status'] for row in self.call('publisher', 'GET', bids, 200)],
+@@ -50,11 +52,7 @@ class OrderFlowTests(LiveServerTestCase):
+                               .values_list('to_status', flat=True)), ['open', 'matched'])
+ 
+     def test_through_receipt_and_settlement(self):
+-        try:
+-            resolve('/api/tasks/1/status/')
+-        except Resolver404:
+-            self.skipTest('C18 awaits the F13 fulfilment endpoint from module D')
+-        task_id = self.matched_order()
++        task_id = self.matched_order(reward=2000, budget=1000, quote=1800, topup=5000)
+         path = f'tasks/{task_id}/status/'
+         def advance(actor, target, expected):
+             return self.call(actor, 'POST', path, expected, {'to_status': target})
+@@ -70,9 +68,58 @@ class OrderFlowTests(LiveServerTestCase):
+                               .values_list('to_status', flat=True)),
+                          ['open', 'matched', 'purchasing', 'delivering', 'completed'])
+         self.assertCountEqual(WalletTx.objects.filter(task_id=task_id).values_list('kind','amount_cents'),
+-                              [('escrow_freeze', -700), ('escrow_release_in', 560),
+-                               ('commission', 40), ('refund', 100)])
+-        for user, balance in [('publisher', 1400), ('winner', 560), ('second', 0), ('platform', 40)]:
++                              [('escrow_freeze', -3000), ('escrow_release_in', 2620),
++                               ('commission', 180), ('refund', 200)])
++        for user, balance in [('publisher', 2200), ('winner', 2620), ('second', 0), ('platform', 180)]:
+             wallet = self.call(user, 'GET', 'wallet/', 200)
+             self.assertEqual((wallet['balance_cents'], wallet['escrow_cents']), (balance, 0))
+-        self.assertEqual(User.objects.get(username='winner').completed_orders, 1)
++        runner = User.objects.get(username='winner')
++        self.assertEqual((runner.completed_orders, runner.credit_score), (1, 101))
++        self.assertIsNotNone(Task.objects.get(pk=task_id).completed_at)
++        self.assertEqual(reconcile_mismatches(), [])
++        self.assertEqual(escrow_mismatches(), [])
++        self.assertEqual(ledger_conservation_gap(), 0)
++
++
++    def delivering_order(self):
++        task_id = self.matched_order()
++        path = f'tasks/{task_id}/status/'
++        for target in ('purchasing', 'delivering'):
++            self.call('winner', 'POST', path, 200, {'to_status': target})
++        return Task.objects.get(pk=task_id), path
++
++    def test_concurrent_receipts_settle_once(self):
++        task, path = self.delivering_order()
++        User.objects.filter(username='winner').update(credit_score=150)
++        barrier = Barrier(2)
++
++        def confirm():
++            barrier.wait(timeout=10)
++            return request(self.live_server_url, 'POST', '/api/' + path, self.tokens['publisher'],
++                           {'to_status': 'completed', 'note': '已签收'})
++
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            responses = [pool.submit(confirm) for _ in range(2)]
++            self.assertCountEqual([result.result()[0] for result in responses], [200, 409])
++        runner = User.objects.get(username='winner')
++        self.assertEqual((runner.balance_cents, runner.completed_orders, runner.credit_score), (560, 1, 150))
++        self.assertEqual(TaskLog.objects.get(task=task, to_status='completed').note, '已签收')
++        self.assertEqual(WalletTx.objects.filter(task=task, kind='commission').count(), 1)
++        self.assertEqual(ledger_conservation_gap(), 0)
++
++    def test_settlement_failure_rolls_back_status_and_partial_payment(self):
++        task, path = self.delivering_order()
++        # Commission is posted after the runner's payout. Remove its recipient
++        # to exercise a real failure midway through settlement.
++        User.objects.filter(username='platform').delete()
++        self.call('publisher', 'POST', path, 500, {'to_status': 'completed'})
++        current = Task.objects.get(pk=task.pk)
++        self.assertEqual((current.status, current.version, current.completed_at),
++                         ('delivering', task.version, None))
++        runner = User.objects.get(username='winner')
++        self.assertEqual((runner.balance_cents, runner.completed_orders, runner.credit_score), (0, 0, 100))
++        self.assertFalse(TaskLog.objects.filter(task=task, to_status='completed').exists())
++        self.assertEqual(list(WalletTx.objects.filter(task=task).values_list('kind', flat=True)),
++                         ['escrow_freeze'])
++        self.assertEqual(escrow_mismatches(), [])
++        self.assertEqual(ledger_conservation_gap(), 0)
+diff --git a/backend/errand/urls.py b/backend/errand/urls.py
+index 5976c40..fe6fdbb 100644
+--- a/backend/errand/urls.py
++++ b/backend/errand/urls.py
+@@ -1,7 +1,7 @@
+ from django.urls import include, path
+ 
+ from .views import accounts
+-from .views.orders import task_cancel, task_collection, task_mine
++from .views.orders import task_cancel, task_collection, task_mine, task_status
+ from .views.bids import bid_accept, task_bids, task_detail
+ 
+ urlpatterns = [
+@@ -12,6 +12,7 @@ urlpatterns = [
+     path('auth/me/', accounts.me, name='me'),
+     path('tasks/', task_collection, name='task_create'),
+     path('tasks/mine/', task_mine, name='task_mine'),
++    path('tasks/<int:task_id>/status/', task_status, name='task_status'),
+     path('tasks/<int:task_id>/cancel/', task_cancel, name='task_cancel'),
+     path('tasks/<int:task_id>/', task_detail, name='task_detail'),
+     path('tasks/<int:task_id>/bids/', task_bids, name='task_bids'),
+diff --git a/backend/errand/views/orders.py b/backend/errand/views/orders.py
+index 3aba642..facc601 100644
+--- a/backend/errand/views/orders.py
++++ b/backend/errand/views/orders.py
+@@ -2,8 +2,8 @@ from rest_framework.decorators import api_view
+ from rest_framework.response import Response
+ 
+ from errand.selectors.task import board_page, my_tasks
+-from errand.serializers.task import BoardQuery, CancelInput, CreateInput, MineQuery
+-from errand.services.order_service import cancel_task, create_task
++from errand.serializers.task import BoardQuery, CancelInput, CreateInput, MineQuery, StatusInput
++from errand.services.order_service import advance_status, cancel_task, create_task
+ 
+ 
+ @api_view(['GET', 'HEAD', 'POST'])
+@@ -32,3 +32,10 @@ def task_mine(request):
+     query = form.validated_data
+     return Response(my_tasks(request.user, role=query['role'], statuses=query.get('status'),
+                              page=query['page'], page_size=query['page_size']))
++
++
++@api_view(['POST'])
++def task_status(request, task_id):
++    form = StatusInput(data=request.data)
++    form.is_valid(raise_exception=True)
++    return Response(advance_status(request.user, task_id, **form.validated_data))
+-- 
+2.56.1
+

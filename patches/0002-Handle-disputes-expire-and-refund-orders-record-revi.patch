@@ -1,0 +1,568 @@
+From 17cd46600d2b089e836e361259486fa610ad79c4 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Wed, 2 Dec 2026 22:45:32 -0500
+Subject: [PATCH 2/2] Handle disputes, expire and refund orders, record reviews
+ and report admin metrics
+
+---
+ .../commands/close_expired_tasks.py           |  10 +
+ backend/errand/selectors/metrics.py           |  21 +++
+ backend/errand/serializers/operations.py      |  34 ++++
+ backend/errand/services/dispute_service.py    |  63 +++++++
+ backend/errand/services/expiry_service.py     |  32 ++++
+ backend/errand/services/order_service.py      |  17 +-
+ backend/errand/services/review_service.py     |  29 +++
+ backend/errand/tests/test_operations.py       | 176 ++++++++++++++++++
+ backend/errand/urls.py                        |   6 +-
+ backend/errand/views/ops_views.py             |  50 ++++-
+ 10 files changed, 432 insertions(+), 6 deletions(-)
+ create mode 100644 backend/errand/management/commands/close_expired_tasks.py
+ create mode 100644 backend/errand/serializers/operations.py
+ create mode 100644 backend/errand/services/dispute_service.py
+ create mode 100644 backend/errand/services/expiry_service.py
+ create mode 100644 backend/errand/services/review_service.py
+ create mode 100644 backend/errand/tests/test_operations.py
+
+diff --git a/backend/errand/management/commands/close_expired_tasks.py b/backend/errand/management/commands/close_expired_tasks.py
+new file mode 100644
+index 0000000..09b4bc1
+--- /dev/null
++++ b/backend/errand/management/commands/close_expired_tasks.py
+@@ -0,0 +1,10 @@
++from django.core.management.base import BaseCommand
++
++from errand.services.expiry_service import close_expired_tasks
++
++
++class Command(BaseCommand):
++    help = 'Close overdue open orders and refund their escrow in batches of 100.'
++
++    def handle(self, *args, **options):
++        self.stdout.write(f'已过期并退款 {close_expired_tasks()} 单。')
+diff --git a/backend/errand/selectors/metrics.py b/backend/errand/selectors/metrics.py
+index 05e6956..479d6cc 100644
+--- a/backend/errand/selectors/metrics.py
++++ b/backend/errand/selectors/metrics.py
+@@ -122,3 +122,24 @@ def category_fulfilment(days=30):
+     if type(days) is not int or days < 1:
+         raise ValueError("days must be a positive integer")
+     return _select(CATEGORY_FULFILMENT_SQL, (days,))
++
++
++def admin_metrics(days):
++    """Daily KPIs refer to the latest nonempty UTC creation date in the window."""
++    from django.db.models import F, Sum
++    from errand.models import Task, TxKind, WalletTx
++
++    daily = daily_metrics(days)
++    latest = next((row for row in reversed(daily) if row['total']), daily[-1])
++    cohort = Task.objects.filter(created_at__date=latest['d'], status='completed')
++    late = cohort.filter(completed_at__gt=F('deadline')).count()
++    amounts = dict(WalletTx.objects.filter(task__in=cohort, kind__in=(
++        TxKind.ESCROW_RELEASE_IN, TxKind.COMMISSION
++    )).values_list('kind').annotate(amount=Sum('amount_cents')).order_by())
++    return {
++        'kpi_date': latest['d'], 'total_tasks': latest['total'],
++        'completion_rate': latest['completion_rate'],
++        'late_rate': round(100 * late / latest['completed'], 2) if latest['completed'] else 0.0,
++        'gmv_cents': sum(amounts.values()), 'commission_cents': amounts.get(TxKind.COMMISSION, 0),
++        'daily': daily, 'categories': category_fulfilment(days), 'runner_rank': runner_rank(),
++    }
+diff --git a/backend/errand/serializers/operations.py b/backend/errand/serializers/operations.py
+new file mode 100644
+index 0000000..909f166
+--- /dev/null
++++ b/backend/errand/serializers/operations.py
+@@ -0,0 +1,34 @@
++from rest_framework import serializers
++
++from errand.models import Dispute, DisputeReason
++from .fields import TextField
++from .task import Integer
++
++
++class OpenDisputeInput(serializers.Serializer):
++    reason = serializers.ChoiceField(choices=DisputeReason.choices)
++    description = TextField(min_length=10, max_length=1000)
++
++
++class ResolveInput(serializers.Serializer):
++    action = serializers.ChoiceField(choices=('refund', 'release', 'reject'))
++    note = TextField(max_length=255)
++
++
++class DisputeOutput(serializers.ModelSerializer):
++    task_title = serializers.CharField(source='task.title')
++
++    class Meta:
++        model = Dispute
++        fields = ('id', 'task_id', 'task_title', 'opened_by_id', 'reason', 'description',
++                  'status', 'handler_id', 'resolution_note', 'created_at', 'resolved_at')
++
++
++class ReviewInput(serializers.Serializer):
++    rating = Integer(min_value=1, max_value=5)
++    tags = serializers.ListField(child=TextField(max_length=120), max_length=3, required=False)
++    comment = TextField(max_length=255, allow_blank=True, required=False)
++
++
++class StatsQuery(serializers.Serializer):
++    days = serializers.IntegerField(min_value=1, max_value=366, default=30)
+diff --git a/backend/errand/services/dispute_service.py b/backend/errand/services/dispute_service.py
+new file mode 100644
+index 0000000..0fc5828
+--- /dev/null
++++ b/backend/errand/services/dispute_service.py
+@@ -0,0 +1,63 @@
++from django.utils import timezone
++from rest_framework.exceptions import NotFound
++
++from errand.models import BidStatus, DISPUTE_IN_FLIGHT, Dispute, DisputeStatus, Role, TaskStatus
++from errand.utils import BusinessError
++from .bid_service import get_task, retry_transaction
++from .order_service import record_transition, settle_completed_task
++from .wallet_service import refund_escrow
++
++
++DISPUTABLE = (TaskStatus.OPEN, TaskStatus.MATCHED, TaskStatus.PURCHASING, TaskStatus.DELIVERING)
++
++
++@retry_transaction
++def open_dispute(actor, task_id, reason, description):
++    task = get_task(task_id)
++    if actor.pk not in (task.requester_id, task.runner_id):
++        raise BusinessError('FORBIDDEN', '仅订单双方可申诉。')
++    if task.disputes.filter(status__in=DISPUTE_IN_FLIGHT).exists():
++        raise BusinessError('DUPLICATE', '已有待处理的申诉。')
++    if task.status not in DISPUTABLE:
++        raise BusinessError('INVALID_STATE', '当前状态不能申诉。')
++    record_transition(task, actor, TaskStatus.DISPUTED)
++    return Dispute.objects.create(task=task, opened_by=actor, reason=reason, description=description)
++
++
++@retry_transaction
++def resolve_dispute(admin, dispute_id, action, note):
++    if admin.role != Role.ADMIN:
++        raise BusinessError('FORBIDDEN', '仅管理员可裁决。')
++    try:
++        dispute = Dispute.objects.select_related('task').get(pk=dispute_id)
++    except (Dispute.DoesNotExist, OverflowError) as exc:
++        raise NotFound('纠纷不存在。') from exc
++    task = dispute.task
++    outcomes = {'refund': DisputeStatus.REFUNDED, 'release': DisputeStatus.RELEASED,
++                'reject': DisputeStatus.REJECTED}
++    if action not in outcomes or not note.strip():
++        raise BusinessError('VALIDATION_ERROR', '请选择裁决方式并填写备注。')
++    if task.status != TaskStatus.DISPUTED or not Dispute.objects.filter(
++        pk=dispute.pk, status__in=DISPUTE_IN_FLIGHT
++    ).update(status=outcomes[action], handler=admin, resolved_at=timezone.now(), resolution_note=note):
++        raise BusinessError('INVALID_STATE', '纠纷已处理或订单状态已变化。')
++
++    funds = {}
++    if action == 'refund':
++        record_transition(task, admin, TaskStatus.CANCELLED, note,
++                          cancelled_at=timezone.now(), cancel_reason=note[:200])
++        funds['refund_cents'] = refund_escrow(task)
++        task.bids.filter(status=BidStatus.PENDING).update(status=BidStatus.REJECTED)
++    elif action == 'release':
++        if task.runner_id is None:
++            raise BusinessError('INVALID_STATE', '尚未选定跑腿员，无法放款。')
++        record_transition(task, admin, TaskStatus.COMPLETED, note)
++        funds = settle_completed_task(task)
++    else:
++        entry = task.logs.filter(to_status=TaskStatus.DISPUTED).order_by('-pk').first()
++        if entry is None or entry.from_status not in DISPUTABLE:
++            raise BusinessError('INVALID_STATE', '缺少申诉前的有效状态记录。')
++        record_transition(task, admin, entry.from_status, note)
++
++    dispute.refresh_from_db()
++    return dispute, funds
+diff --git a/backend/errand/services/expiry_service.py b/backend/errand/services/expiry_service.py
+new file mode 100644
+index 0000000..2979394
+--- /dev/null
++++ b/backend/errand/services/expiry_service.py
+@@ -0,0 +1,32 @@
++from django.utils import timezone
++
++from errand.models import BidStatus, Task, TaskStatus
++from .bid_service import retry_transaction
++from .order_service import record_transition
++from .wallet_service import refund_escrow
++
++
++@retry_transaction
++def _expire_one(task_id, cutoff):
++    task = Task.objects.filter(pk=task_id, status=TaskStatus.OPEN, deadline__lte=cutoff).first()
++    if task is None:
++        return False
++    record_transition(task, None, TaskStatus.EXPIRED)
++    refund_escrow(task)
++    task.bids.filter(status=BidStatus.PENDING).update(status=BidStatus.REJECTED)
++    return True
++
++
++def close_expired_tasks(limit=100):
++    if type(limit) is not int or limit < 1:
++        raise ValueError('limit must be a positive batch size')
++    cutoff = timezone.now()
++    candidates = Task.objects.filter(status=TaskStatus.OPEN, deadline__lte=cutoff)
++    last_pk = count = 0
++    while True:
++        ids = list(candidates.filter(pk__gt=last_pk).order_by('pk').values_list('pk', flat=True)[:limit])
++        if not ids:
++            return count
++        for task_id in ids:
++            count += _expire_one(task_id, cutoff)
++        last_pk = ids[-1]
+diff --git a/backend/errand/services/order_service.py b/backend/errand/services/order_service.py
+index 3d77fb7..65e45aa 100644
+--- a/backend/errand/services/order_service.py
++++ b/backend/errand/services/order_service.py
+@@ -60,7 +60,13 @@ def _transition(actor, task_id, target, note):
+     except InvalidTransition as exc:
+         raise BusinessError('INVALID_STATE', str(exc)) from exc
+ 
+-    fields = {'status': target, 'version': F('version') + 1}
++    return record_transition(task, actor, target, note)
++
++
++def record_transition(task, actor, target, note=None, **extra):
++    """Persist a checked transition inside the caller's transaction."""
++    previous = task.status
++    fields = {**extra, 'status': target, 'version': F('version') + 1}
+     if target == TaskStatus.COMPLETED:
+         fields['completed_at'] = timezone.now()
+     changed = Task.objects.filter(pk=task.pk, status=previous, version=task.version).update(**fields)
+@@ -74,12 +80,17 @@ def _transition(actor, task_id, target, note):
+ @retry_transaction
+ def confirm_receipt(requester, task_id, note=None):
+     task = _transition(requester, task_id, TaskStatus.COMPLETED, note)
+-    release(task)
++    settle_completed_task(task)
++    return task_detail_data(task, requester)
++
++
++def settle_completed_task(task):
++    settlement = release(task)
+     User.objects.filter(pk=task.runner_id).update(
+         completed_orders=F('completed_orders') + 1,
+         credit_score=Least(F('credit_score') + 1, 150),
+     )
+-    return task_detail_data(task, requester)
++    return settlement
+ 
+ 
+ @retry_transaction
+diff --git a/backend/errand/services/review_service.py b/backend/errand/services/review_service.py
+new file mode 100644
+index 0000000..a8e3103
+--- /dev/null
++++ b/backend/errand/services/review_service.py
+@@ -0,0 +1,29 @@
++import json
++
++from django.db.models import F
++from django.db.models.functions import Greatest
++
++from errand.models import Review, TaskStatus, User
++from errand.utils import BusinessError
++from .bid_service import get_task, retry_transaction
++
++
++@retry_transaction
++def submit_review(reviewer, task_id, rating, tags=None, comment=None):
++    task = get_task(task_id)
++    if reviewer.pk != task.requester_id:
++        raise BusinessError('FORBIDDEN', '仅发布者可评价。')
++    if task.status != TaskStatus.COMPLETED:
++        raise BusinessError('INVALID_STATE', '订单完成后才能评价。')
++    if Review.objects.filter(task=task).exists():
++        raise BusinessError('DUPLICATE', '这张订单已评价。')
++    encoded = json.dumps(tags, ensure_ascii=False, separators=(',', ':')) if tags else None
++    if encoded and len(encoded) > 120:
++        raise BusinessError('VALIDATION_ERROR', '标签总长度超限。')
++    review = Review.objects.create(task=task, reviewer=reviewer, reviewee_id=task.runner_id,
++                                   rating=rating, tags=encoded, comment=comment)
++    changes = {'rating_sum': F('rating_sum') + rating, 'rating_count': F('rating_count') + 1}
++    if rating <= 2:
++        changes['credit_score'] = Greatest(F('credit_score') - 5, 0)
++    User.objects.filter(pk=task.runner_id).update(**changes)
++    return review
+diff --git a/backend/errand/tests/test_operations.py b/backend/errand/tests/test_operations.py
+new file mode 100644
+index 0000000..ee03220
+--- /dev/null
++++ b/backend/errand/tests/test_operations.py
+@@ -0,0 +1,176 @@
++from concurrent.futures import ThreadPoolExecutor
++from datetime import timedelta
++from io import StringIO
++from threading import Barrier
++
++from django.core.management import call_command
++from django.test import LiveServerTestCase
++from django.utils import timezone
++from rest_framework.authtoken.models import Token
++
++from errand.models import Dispute, Task, User, WalletTx
++from errand.services.expiry_service import close_expired_tasks
++from errand.services.wallet_service import escrow_mismatches, ledger_conservation_gap, reconcile_mismatches
++from .test_bid_http import request
++
++
++class OperationsTests(LiveServerTestCase):
++    def setUp(self):
++        self.tokens = {}
++        for name in ('owner', 'runner', 'other', 'admin', 'platform'):
++            user = User.objects.create(username=name, email=f'{name}@example.org',
++                                       role='admin' if name == 'admin' else 'member',
++                                       runner_status='approved')
++            self.tokens[name] = Token.objects.create(user=user).key
++        self.call('owner', 'wallet/topup/', {'amount_cents': 30000})
++
++    def call(self, actor, path, payload=None, expected=200):
++        status, body = request(self.live_server_url, 'GET' if payload is None else 'POST',
++                               '/api/' + path, self.tokens[actor], payload)
++        self.assertEqual(status, expected, body)
++        return body
++
++    def order(self, matched=False):
++        task = self.call('owner', 'tasks/', {
++            'title': '领取图书', 'category': 'document', 'pickup_location': '图书馆',
++            'dropoff_location': '书院', 'reward_cents': 2000, 'est_cost_cents': 1000,
++            'deadline': (timezone.now() + timedelta(hours=1)).isoformat(),
++        }, 201)['id']
++        if matched:
++            bid = self.call('runner', f'tasks/{task}/bids/', {'eta_minutes': 10, 'quoted_fee_cents': 1800}, 201)
++            self.call('owner', f"bids/{bid['id']}/accept/", {})
++        return task
++
++    def dispute(self, task):
++        return self.call('owner', f'tasks/{task}/disputes/', {
++            'reason': 'other', 'description': '请核实这个订单的交接记录。'
++        }, 201)['id']
++
++    def verdict(self, dispute, action, expected=200):
++        return self.call('admin', f'admin/disputes/{dispute}/resolve/',
++                         {'action': action, 'note': '已核对交接记录'}, expected)
++
++    def clean_ledger(self):
++        self.assertEqual(reconcile_mismatches(), [])
++        self.assertEqual(escrow_mismatches(), [])
++        self.assertEqual(ledger_conservation_gap(), 0)
++
++    def test_reject_restores_delivery_then_refund_and_no_duplicate(self):
++        task = self.order(matched=True)
++        self.call('runner', f'tasks/{task}/status/', {'to_status': 'purchasing'})
++        path = f'tasks/{task}/disputes/'
++        body = {'reason': 'late', 'description': '请核实这个订单的交接记录。'}
++        self.call('other', path, body, 403)
++        dispute = self.call('runner', path, body, 201)['id']
++        self.assertEqual(self.call('owner', path, body, 409)['code'], 'DUPLICATE')
++        self.call('owner', f'admin/disputes/{dispute}/resolve/', {'action': 'refund', 'note': '退款'}, 403)
++        self.assertEqual(self.verdict(dispute, 'reject')['funds'], {})
++        self.assertEqual(Task.objects.get(pk=task).status, 'purchasing')
++        self.assertEqual(WalletTx.objects.filter(task_id=task).count(), 1)
++        second = self.dispute(task)
++        self.assertEqual(self.verdict(second, 'refund')['funds']['refund_cents'], 3000)
++        self.verdict(second, 'refund', 409)
++        self.assertEqual(Task.objects.get(pk=task).status, 'cancelled')
++        self.clean_ledger()
++
++    def test_release_review_and_dashboard(self):
++        task = self.order(matched=True)
++        review = f'tasks/{task}/review/'
++        data = {'rating': 2, 'tags': ['迟到'], 'comment': '未准时送到'}
++        self.call('owner', review, data, 409)
++        dispute = self.dispute(task)
++        self.call('owner', 'admin/stats/', expected=403)
++        self.assertEqual(self.call('admin', 'admin/stats/')['disputes'][0]['id'], dispute)
++        funds = self.verdict(dispute, 'release')['funds']
++        self.assertEqual(funds, {'runner_in': 2620, 'commission': 180, 'refund_back': 200})
++        self.call('runner', review, data, 403)
++        self.call('owner', review, {'rating': 6}, 400)
++        self.assertEqual(self.call('owner', review, data, 201)['tags'], ['迟到'])
++        self.assertEqual(self.call('owner', review, data, 409)['code'], 'DUPLICATE')
++        runner = User.objects.get(username='runner')
++        self.assertEqual((runner.rating_sum, runner.rating_count, runner.credit_score, runner.completed_orders),
++                         (2, 1, 96, 1))
++        stats = self.call('admin', 'admin/stats/?days=3')
++        self.assertEqual((stats['total_tasks'], stats['completion_rate'], stats['late_rate'],
++                          stats['gmv_cents'], stats['commission_cents']), (1, 100, 0, 2800, 180))
++        self.assertEqual(len(stats['daily']), 3)
++        self.assertEqual(stats['categories'][0]['category'], 'document')
++        self.assertEqual(stats['runner_rank'][0]['username'], 'runner')
++        self.assertEqual(stats['disputes'], [])
++        self.call('admin', 'admin/stats/?days=0', expected=400)
++        self.clean_ledger()
++
++    def test_failed_release_leaves_dispute_open(self):
++        task = self.order()
++        dispute = self.dispute(task)
++        self.verdict(dispute, 'release', 409)
++        row = Dispute.objects.get(pk=dispute)
++        self.assertEqual((row.status, row.handler_id, row.resolved_at), ('open', None, None))
++        self.assertEqual(row.task.status, 'disputed')
++        self.clean_ledger()
++
++    def test_competing_verdicts_only_one_settles(self):
++        task = self.order(matched=True)
++        dispute = self.dispute(task)
++        barrier = Barrier(2)
++
++        def resolve(action):
++            barrier.wait(timeout=10)
++            return request(self.live_server_url, 'POST', f'/api/admin/disputes/{dispute}/resolve/',
++                           self.tokens['admin'], {'action': action, 'note': '已核实。'})[0]
++
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            self.assertCountEqual(pool.map(resolve, ['refund', 'release']), [200, 409])
++        self.clean_ledger()
++
++    def test_expiry_batches_retry_and_exclusions(self):
++        expired = [self.order(), self.order(), self.order()]
++        matched = self.order(matched=True)
++        future = self.order()
++        Task.objects.filter(pk__in=[*expired, matched]).update(deadline=timezone.now()-timedelta(minutes=1))
++        self.assertEqual(close_expired_tasks(limit=2), 3)
++        output = StringIO()
++        call_command('close_expired_tasks', stdout=output)
++        self.assertIn('0 单', output.getvalue())
++        self.assertEqual(Task.objects.filter(pk__in=expired, status='expired').count(), 3)
++        self.assertEqual(Task.objects.get(pk=matched).status, 'matched')
++        self.assertEqual(Task.objects.get(pk=future).status, 'open')
++        self.assertEqual(WalletTx.objects.filter(kind='refund', amount_cents=3000).count(), 3)
++        self.clean_ledger()
++
++    def test_expiry_racing_acceptance(self):
++        task = self.order()
++        bid = self.call('runner', f'tasks/{task}/bids/', {'eta_minutes': 10}, 201)
++        Task.objects.filter(pk=task).update(deadline=timezone.now()-timedelta(minutes=1))
++        barrier = Barrier(2)
++
++        def accept():
++            barrier.wait(timeout=10)
++            return request(self.live_server_url, 'POST', f"/api/bids/{bid['id']}/accept/",
++                           self.tokens['owner'], {})[0]
++
++        with ThreadPoolExecutor(max_workers=1) as pool:
++            response = pool.submit(accept)
++            barrier.wait(timeout=10)
++            count = close_expired_tasks()
++            http_status = response.result()
++            status = Task.objects.get(pk=task).status
++            self.assertIn((count, http_status, status), [(0, 200, 'matched'), (1, 409, 'expired')])
++        self.clean_ledger()
++
++    def test_concurrent_reviews_only_count_once(self):
++        task = self.order(matched=True)
++        self.verdict(self.dispute(task), 'release')
++        User.objects.filter(username='runner').update(credit_score=3)
++        barrier = Barrier(2)
++
++        def review():
++            barrier.wait(timeout=10)
++            return request(self.live_server_url, 'POST', f'/api/tasks/{task}/review/',
++                           self.tokens['owner'], {'rating': 1})[0]
++
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            futures = [pool.submit(review) for _ in range(2)]
++            self.assertCountEqual([f.result() for f in futures], [201, 409])
++        runner = User.objects.get(username='runner')
++        self.assertEqual((runner.rating_sum, runner.rating_count, runner.credit_score), (1, 1, 0))
+diff --git a/backend/errand/urls.py b/backend/errand/urls.py
+index fe6fdbb..5d4cb0b 100644
+--- a/backend/errand/urls.py
++++ b/backend/errand/urls.py
+@@ -1,10 +1,14 @@
+ from django.urls import include, path
+ 
+-from .views import accounts
++from .views import accounts, ops_views
+ from .views.orders import task_cancel, task_collection, task_mine, task_status
+ from .views.bids import bid_accept, task_bids, task_detail
+ 
+ urlpatterns = [
++    path('tasks/<int:task_id>/disputes/', ops_views.dispute_create, name='dispute_create'),
++    path('admin/disputes/<int:dispute_id>/resolve/', ops_views.admin_dispute_resolve, name='admin_dispute_resolve'),
++    path('tasks/<int:task_id>/review/', ops_views.review_create, name='review_create'),
++    path('admin/stats/', ops_views.admin_stats, name='admin_stats'),
+     path('', include('errand.wallet_urls')),
+     path('auth/register/', accounts.register, name='register'),
+     path('auth/login/', accounts.login, name='login'),
+diff --git a/backend/errand/views/ops_views.py b/backend/errand/views/ops_views.py
+index d46db97..cea8bc5 100644
+--- a/backend/errand/views/ops_views.py
++++ b/backend/errand/views/ops_views.py
+@@ -1,7 +1,9 @@
+-"""Wallet endpoints F23–F25."""
++"""Wallet, dispute, review and admin endpoints."""
+ 
+ from collections.abc import Mapping
+ 
++from django.db import transaction
++from rest_framework.decorators import api_view, permission_classes
+ from django.core.paginator import Paginator
+ from rest_framework.authentication import TokenAuthentication
+ from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, ParseError
+@@ -11,7 +13,12 @@ from rest_framework.response import Response
+ from rest_framework.views import APIView
+ 
+ from errand.utils import BusinessError
+-from errand.models import WalletTx
++from errand.models import DISPUTE_IN_FLIGHT, Dispute, WalletTx
++from errand.permissions import IsAdmin
++from errand.selectors.metrics import admin_metrics
++from errand.serializers.operations import DisputeOutput, OpenDisputeInput, ResolveInput, ReviewInput, StatsQuery
++from errand.services.dispute_service import open_dispute, resolve_dispute
++from errand.services.review_service import submit_review
+ from errand.services import wallet_service
+ 
+ WALLET_TX_PAGE_SIZE = 20
+@@ -83,3 +90,42 @@ class WalletTopupView(WalletView):
+ wallet_summary = WalletSummaryView.as_view()
+ wallet_tx_list = WalletTransactionsView.as_view()
+ wallet_topup = WalletTopupView.as_view()
++
++
++@api_view(['POST'])
++def dispute_create(request, task_id):
++    form = OpenDisputeInput(data=request.data)
++    form.is_valid(raise_exception=True)
++    dispute = open_dispute(request.user, task_id, **form.validated_data)
++    return Response(DisputeOutput(dispute).data, status=201)
++
++
++@api_view(['POST'])
++@permission_classes([IsAdmin])
++def admin_dispute_resolve(request, dispute_id):
++    form = ResolveInput(data=request.data)
++    form.is_valid(raise_exception=True)
++    dispute, funds = resolve_dispute(request.user, dispute_id, **form.validated_data)
++    return Response({**DisputeOutput(dispute).data, 'funds': funds})
++
++
++@api_view(['POST'])
++def review_create(request, task_id):
++    form = ReviewInput(data=request.data)
++    form.is_valid(raise_exception=True)
++    review = submit_review(request.user, task_id, **form.validated_data)
++    return Response({'id': review.pk, 'task_id': task_id, 'reviewer_id': review.reviewer_id,
++                     'reviewee_id': review.reviewee_id, 'rating': review.rating,
++                     'tags': form.validated_data.get('tags', []), 'comment': review.comment,
++                     'created_at': review.created_at}, status=201)
++
++
++@api_view(['GET'])
++@permission_classes([IsAdmin])
++@transaction.atomic
++def admin_stats(request):
++    form = StatsQuery(data=request.query_params)
++    form.is_valid(raise_exception=True)
++    stats = admin_metrics(form.validated_data['days'])
++    pending = Dispute.objects.filter(status__in=DISPUTE_IN_FLIGHT).select_related('task').order_by('created_at', 'pk')
++    return Response({**stats, 'disputes': DisputeOutput(pending, many=True).data})
+-- 
+2.56.1
+
