@@ -44,7 +44,7 @@ export default function Modal({ open, title, onClose, children, footer, wide = f
             <button
               type="button"
               onClick={onClose}
-              aria-label="关闭"
+              aria-label="Close"
               className="rounded-md px-1.5 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-600"
             >
               ×

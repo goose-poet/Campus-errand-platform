@@ -92,7 +92,7 @@ export async function request<T>(path: string, init: RequestInitExtra = {}): Pro
     }
     throw new ApiError(
       err.code ?? 'UNKNOWN',
-      err.message ?? '请求失败，请稍后重试。',
+      err.message ?? 'Request failed, please try again later.',
       err.fields ?? {},
       response.status,
     );

@@ -55,12 +55,12 @@ export default function TaskDetailPage() {
   const [desc, setDesc] = useState('')
   const [disputing, setDisputing] = useState(false)
 
-  if (loading) return <p className="note">正在读取订单…</p>
+  if (loading) return <p className="note">Loading the task…</p>
   if (error || !task) {
     return (
       <section className="page">
-        <p className="alert">{error || '订单不存在或加载失败'}</p>
-        <Button onClick={reload}>重试</Button>
+        <p className="alert">{error || 'Task not found or failed to load'}</p>
+        <Button onClick={reload}>Retry</Button>
       </section>
     )
   }
@@ -81,22 +81,22 @@ export default function TaskDetailPage() {
   const submitBidForm = async () => {
     const etaN = Number(eta)
     if (etaN < 1 || etaN > 600) {
-      push('预计送达时间需在 1–600 分钟之间', 'error')
+      push('Estimated delivery must be 1–600 minutes', 'error')
       return
     }
     const quoteCents = quote === '' ? undefined : toCents(quote)
     if (quoteCents !== undefined && quoteCents > task.reward_cents) {
-      push('报价不能高于订单悬赏', 'error')
+      push('Offer cannot exceed the task reward', 'error')
       return
     }
     setBusy(true)
     try {
       await submitBid(task.id, { eta_minutes: etaN, quoted_fee_cents: quoteCents, message: message || undefined })
-      push('投标成功')
+      push('Bid placed')
       setBidOpen(false)
       refresh()
     } catch (e) {
-      push(e instanceof Error ? e.message : '投标失败', 'error')
+      push(e instanceof Error ? e.message : 'Bid failed', 'error')
     } finally {
       setBusy(false)
     }
@@ -104,17 +104,17 @@ export default function TaskDetailPage() {
 
   const submitDispute = async () => {
     if (desc.trim().length < 10) {
-      push('申诉描述需至少 10 个字', 'error')
+      push('Dispute description needs at least 10 characters', 'error')
       return
     }
     setDisputing(true)
     try {
       await openDispute(task.id, { reason, description: desc.trim() })
-      push('申诉已提交，订单进入纠纷状态')
+      push('Dispute submitted; the task is now in dispute')
       setDisputeOpen(false)
       refresh()
     } catch (e) {
-      push(e instanceof Error ? e.message : '申诉失败', 'error')
+      push(e instanceof Error ? e.message : 'Dispute failed', 'error')
     } finally {
       setDisputing(false)
     }
@@ -123,20 +123,20 @@ export default function TaskDetailPage() {
   const doCancel = async () => {
     const reason = cancelReason.trim()
     if (!reason) {
-      push('请填写取消原因', 'error')
+      push('Enter a cancellation reason', 'error')
       return
     }
     setCancelling(true)
     try {
       const result = await cancelTask(task.id, reason)
-      push(`订单已取消，退回 ${formatMoney(result.refund_cents)} 元`, 'success')
+      push(`Task cancelled; ${formatMoney(result.refund_cents)} CNY refunded`, 'success')
       setCancelOpen(false)
       setCancelReason('')
       refresh()
       // 余额变了，顶栏数字要跟着更新。
       void refreshUser().catch(() => undefined)
     } catch (e) {
-      push(e instanceof Error ? e.message : '取消失败，请重试', 'error')
+      push(e instanceof Error ? e.message : 'Cancel failed, please retry', 'error')
     } finally {
       setCancelling(false)
     }
@@ -153,7 +153,7 @@ export default function TaskDetailPage() {
             onClick={() => (canGoBack ? navigate(-1) : navigate('/'))}
             className="note transition hover:text-brand-600"
           >
-            ← 返回
+            ← Back
           </button>
           <h1 style={{ margin: 0 }}>{task.title}</h1>
           <Badge tone={statusMeta[task.status].tone}>{statusMeta[task.status].label}</Badge>
@@ -166,45 +166,45 @@ export default function TaskDetailPage() {
 
       <div className="grid-2">
         <section className="page" style={{ margin: 0 }}>
-          <h2>任务信息</h2>
+          <h2>Task details</h2>
           <dl className="dl">
             <div>
-              <dt>取件地点</dt>
+              <dt>Pickup point</dt>
               <dd>{task.pickup_location}</dd>
             </div>
             <div>
-              <dt>送达地点</dt>
+              <dt>Delivery address</dt>
               <dd>{task.dropoff_location}</dd>
             </div>
             <div>
-              <dt>悬赏</dt>
-              <dd>{formatMoney(task.reward_cents)} 元</dd>
+              <dt>Reward</dt>
+              <dd>{formatMoney(task.reward_cents)} CNY</dd>
             </div>
             <div>
-              <dt>预算（垫付）</dt>
-              <dd>{formatMoney(task.est_cost_cents)} 元</dd>
+              <dt>Budget (advance)</dt>
+              <dd>{formatMoney(task.est_cost_cents)} CNY</dd>
             </div>
             <div>
-              <dt>截止时间</dt>
+              <dt>Deadline</dt>
               <dd>{task.deadline.replace('T', ' ').slice(0, 19)}</dd>
             </div>
             {task.description && (
               <div>
-                <dt>描述</dt>
+                <dt>Description</dt>
                 <dd>{task.description}</dd>
               </div>
             )}
             {task.contact_phone && (
               <div>
-                <dt>联系电话</dt>
+                <dt>Contact phone</dt>
                 <dd>{task.contact_phone}</dd>
               </div>
             )}
           </dl>
           {printVisible && (
             <p className="note" style={{ background: '#f7faf8', padding: 12, borderRadius: 8, marginTop: 12 }}>
-              文印：{task.print_pages} 页 · {task.print_copies} 份 · {task.print_color === 'color' ? '彩色' : '黑白'} ·{' '}
-              {task.print_duplex ? '双面' : '单面'} · {task.print_paper}
+              Print: {task.print_pages} pages · {task.print_copies} copies · {task.print_color === 'color' ? 'Color' : 'B&W'} ·{' '}
+              {task.print_duplex ? 'Double-sided' : 'Single-sided'} · {task.print_paper}
             </p>
           )}
         </section>
@@ -215,7 +215,7 @@ export default function TaskDetailPage() {
           {mayReview && (
             <section className="page" style={{ margin: 0, padding: 18 }}>
               <Button variant="primary" onClick={() => setReviewOpen(true)}>
-                评价本次服务
+                Rate this service
               </Button>
             </section>
           )}
@@ -224,10 +224,10 @@ export default function TaskDetailPage() {
             <section className="page" style={{ margin: 0, padding: 18 }}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="note" style={{ margin: 0 }}>
-                  取消后托管金额全额退回，待处理投标自动拒绝。
+                  Cancelling refunds the escrow in full and rejects pending bids.
                 </p>
                 <Button variant="danger" onClick={() => setCancelOpen(true)}>
-                  取消订单
+                  Cancel order
                 </Button>
               </div>
             </section>
@@ -237,11 +237,11 @@ export default function TaskDetailPage() {
             <section className="page" style={{ margin: 0, padding: 18 }}>
               {task.status === 'disputed' ? (
                 <p className="alert" style={{ margin: 0 }}>
-                  该订单已有纠纷在处理中
+                  This task already has an open dispute
                 </p>
               ) : (
                 <Button variant="ghost" onClick={() => setDisputeOpen(true)}>
-                  发起申诉
+                  Raise dispute
                 </Button>
               )}
             </section>
@@ -250,7 +250,7 @@ export default function TaskDetailPage() {
           {mayBid && (
             <section className="page" style={{ margin: 0, padding: 18 }}>
               <Button variant="primary" onClick={() => setBidOpen(true)}>
-                我要投标
+                Place a bid
               </Button>
             </section>
           )}
@@ -258,36 +258,36 @@ export default function TaskDetailPage() {
       </div>
 
       <section className="page">
-        <h2>投标（{task.pending_bids}）</h2>
+        <h2>Bids ({task.pending_bids})</h2>
         <BidList bids={bids ?? []} reward={task.reward_cents} taskStatus={task.status} requesterId={task.requester_id} onChanged={refresh} />
       </section>
 
       <section className="page">
-        <h2>状态时间线</h2>
+        <h2>Status timeline</h2>
         <TaskTimeline timeline={task.timeline} />
       </section>
 
       {/* 投标弹窗 */}
       <Modal
         open={bidOpen}
-        title="投标"
+        title="Bid"
         onClose={() => setBidOpen(false)}
         footer={
           <>
-            <Button onClick={() => setBidOpen(false)}>取消</Button>
+            <Button onClick={() => setBidOpen(false)}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={submitBidForm}>
-              提交投标
+              Submit bid
             </Button>
           </>
         }
       >
         <div className="grid gap-3.5">
           <label className="block space-y-1 text-sm text-slate-700">
-            预计送达（分钟，1–600）
+            Estimated delivery (minutes, 1–600)
             <input type="number" min={1} max={600} value={eta} onChange={(e) => setEta(Number(e.target.value))} className={FIELD_CLASS} />
           </label>
           <label className="block space-y-1 text-sm text-slate-700">
-            报价（元，留空按悬赏 {formatMoney(task.reward_cents)}）
+            Offer (CNY, empty = reward {formatMoney(task.reward_cents)})
             <input
               type="number"
               min={0}
@@ -299,7 +299,7 @@ export default function TaskDetailPage() {
             />
           </label>
           <label className="block space-y-1 text-sm text-slate-700">
-            留言（选填，≤255 字）
+            Message (optional, ≤255 characters)
             <textarea rows={2} maxLength={255} value={message} onChange={(e) => setMessage(e.target.value)} className={FIELD_CLASS} />
           </label>
         </div>
@@ -308,20 +308,20 @@ export default function TaskDetailPage() {
       {/* 申诉弹窗 */}
       <Modal
         open={disputeOpen}
-        title="发起申诉"
+        title="Raise dispute"
         onClose={() => setDisputeOpen(false)}
         footer={
           <>
-            <Button onClick={() => setDisputeOpen(false)}>取消</Button>
+            <Button onClick={() => setDisputeOpen(false)}>Cancel</Button>
             <Button variant="primary" loading={disputing} onClick={submitDispute}>
-              提交申诉
+              Submit dispute
             </Button>
           </>
         }
       >
         <div className="grid gap-3.5">
           <label className="block space-y-1 text-sm text-slate-700">
-            原因
+            Reason
             <select value={reason} onChange={(e) => setReason(e.target.value)} className={FIELD_CLASS}>
               {DISPUTE_REASONS.map((r) => (
                 <option key={r} value={r}>
@@ -331,7 +331,7 @@ export default function TaskDetailPage() {
             </select>
           </label>
           <label className="block space-y-1 text-sm text-slate-700">
-            描述（10–1000 字）
+            Description (10–1000 characters)
             <textarea rows={4} maxLength={1000} value={desc} onChange={(e) => setDesc(e.target.value)} className={FIELD_CLASS} />
           </label>
         </div>
@@ -340,31 +340,31 @@ export default function TaskDetailPage() {
       {/* 取消订单弹窗 */}
       <Modal
         open={cancelOpen}
-        title="取消订单"
+        title="Cancel order"
         onClose={() => setCancelOpen(false)}
         footer={
           <>
-            <Button onClick={() => setCancelOpen(false)}>再想想</Button>
+            <Button onClick={() => setCancelOpen(false)}>Cancel</Button>
             <Button variant="danger" loading={cancelling} onClick={doCancel}>
-              确认取消
+              Confirm cancellation
             </Button>
           </>
         }
       >
         <div className="grid gap-3.5">
           <label className="block space-y-1 text-sm text-slate-700">
-            取消原因（必填，≤200 字）
+            Cancellation reason (required, ≤200 characters)
             <textarea
               rows={3}
               maxLength={200}
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
               className={FIELD_CLASS}
-              placeholder="例如：临时有事，不办了"
+              placeholder="e.g. Changed my mind, no longer needed"
             />
           </label>
           <p className="note" style={{ margin: 0 }}>
-            取消后「悬赏 + 预算」全额退回钱包，该单的待处理投标会被自动拒绝；已有接单人后不能直接取消，请走申诉。
+            Cancelling refunds the reward and budget in full and rejects pending bids; once a runner is assigned, file a dispute instead.
           </p>
         </div>
       </Modal>

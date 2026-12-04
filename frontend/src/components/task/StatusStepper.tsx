@@ -6,9 +6,9 @@ import { useToast } from '../common/Toast'
 import Button from '../common/Button'
 
 const NEXT_LABEL: Partial<Record<TaskStatus, string>> = {
-  purchasing: '开始购买',
-  delivering: '开始配送',
-  completed: '确认收货',
+  purchasing: 'Start purchase',
+  delivering: 'Start delivery',
+  completed: 'Confirm receipt',
 }
 
 interface Props {
@@ -30,10 +30,10 @@ export default function StatusStepper({ taskId, nextStatuses, onDone }: Props) {
     setLoading(s)
     try {
       await advanceStatus(taskId, s)
-      push(`已推进到「${NEXT_LABEL[s] ?? s}」`)
+      push(`Moved to “${NEXT_LABEL[s] ?? s}”`)
       onDone()
     } catch (e) {
-      push(e instanceof Error ? e.message : '操作失败', 'error')
+      push(e instanceof Error ? e.message : 'Action failed', 'error')
     } finally {
       setLoading(null)
     }
@@ -41,7 +41,7 @@ export default function StatusStepper({ taskId, nextStatuses, onDone }: Props) {
 
   return (
     <div className="stepper">
-      <span className="note">下一步：</span>
+      <span className="note">Next: </span>
       {nextStatuses.map((s) => (
         <Button key={s} variant={s === 'completed' ? 'primary' : 'secondary'} loading={loading === s} onClick={() => handle(s)}>
           {NEXT_LABEL[s] ?? s}

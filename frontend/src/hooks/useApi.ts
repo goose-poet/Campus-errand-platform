@@ -52,7 +52,7 @@ export function useApi<T>(
       if (mounted.current && ticket === latest.current) setData(next);
     } catch (e) {
       if (mounted.current && ticket === latest.current) {
-        setError(e instanceof ApiError ? e.message : '加载失败，请重试。');
+        setError(e instanceof ApiError ? e.message : 'Failed to load, please retry.');
       }
     } finally {
       if (mounted.current && ticket === latest.current) setLoading(false);

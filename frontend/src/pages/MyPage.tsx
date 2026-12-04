@@ -19,8 +19,8 @@ export default function MyPage() {
       <div className="mb-4 flex flex-wrap gap-2">
         {(
           [
-            { k: 'requester', label: '我发布的' },
-            { k: 'runner', label: '我接的' },
+            { k: 'requester', label: 'Posted by me' },
+            { k: 'runner', label: 'Accepted by me' },
           ] as const
         ).map((t) => (
           <button
@@ -37,20 +37,20 @@ export default function MyPage() {
       </div>
 
       {loading ? (
-        <p className="note">加载中…</p>
+        <p className="note">Loading…</p>
       ) : !data || data.results.length === 0 ? (
-        <EmptyState title={tab === 'requester' ? '还没有发布过订单' : '还没有接过单'} />
+        <EmptyState title={tab === 'requester' ? 'No tasks published yet' : 'No tasks accepted yet'} />
       ) : (
         <div>
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">订单</th>
-                  <th className="px-4 py-2 font-medium">分类</th>
-                  <th className="px-4 py-2 font-medium">悬赏</th>
-                  <th className="px-4 py-2 font-medium">截止</th>
-                  <th className="px-4 py-2 font-medium">状态</th>
+                  <th className="px-4 py-2 font-medium">Task</th>
+                  <th className="px-4 py-2 font-medium">Category</th>
+                  <th className="px-4 py-2 font-medium">Reward</th>
+                  <th className="px-4 py-2 font-medium">Deadline</th>
+                  <th className="px-4 py-2 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -65,7 +65,7 @@ export default function MyPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-2">{CATEGORY_LABEL[t.category] ?? t.category}</td>
-                    <td className="px-4 py-2">{formatMoney(t.reward_cents)} 元</td>
+                    <td className="px-4 py-2">{formatMoney(t.reward_cents)} CNY</td>
                     <td className="px-4 py-2">{formatLeft(t.minutes_left)}</td>
                     <td className="px-4 py-2">
                       <Badge tone={statusMeta[t.status].tone}>{statusMeta[t.status].label}</Badge>

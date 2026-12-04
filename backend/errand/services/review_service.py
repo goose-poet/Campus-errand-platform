@@ -12,14 +12,14 @@ from .bid_service import get_task, retry_transaction
 def submit_review(reviewer, task_id, rating, tags=None, comment=None):
     task = get_task(task_id)
     if reviewer.pk != task.requester_id:
-        raise BusinessError('FORBIDDEN', '仅发布者可评价。')
+        raise BusinessError('FORBIDDEN', 'Only the publisher can review this task.')
     if task.status != TaskStatus.COMPLETED:
-        raise BusinessError('INVALID_STATE', '订单完成后才能评价。')
+        raise BusinessError('INVALID_STATE', 'Reviews are allowed only after the task is completed.')
     if Review.objects.filter(task=task).exists():
-        raise BusinessError('DUPLICATE', '这张订单已评价。')
+        raise BusinessError('DUPLICATE', 'This task has already been reviewed.')
     encoded = json.dumps(tags, ensure_ascii=False, separators=(',', ':')) if tags else None
     if encoded and len(encoded) > 120:
-        raise BusinessError('VALIDATION_ERROR', '标签总长度超限。')
+        raise BusinessError('VALIDATION_ERROR', 'Tag length exceeds the limit.')
     review = Review.objects.create(task=task, reviewer=reviewer, reviewee_id=task.runner_id,
                                    rating=rating, tags=encoded, comment=comment)
     changes = {'rating_sum': F('rating_sum') + rating, 'rating_count': F('rating_count') + 1}

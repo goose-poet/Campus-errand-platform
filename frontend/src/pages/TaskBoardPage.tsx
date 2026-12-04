@@ -60,13 +60,13 @@ export default function TaskBoardPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">任务广场</h1>
+          <h1 className="text-xl font-semibold text-slate-900">Task board</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            正在招募的订单。悬赏已托管，选中跑腿员后即可开始履约。
+            Open tasks. Rewards are escrowed; fulfilment starts once a runner is selected.
           </p>
         </div>
         <Link to="/tasks/new">
-          <Button>发布任务</Button>
+          <Button>Publish task</Button>
         </Link>
       </div>
 
@@ -75,11 +75,11 @@ export default function TaskBoardPage() {
       {error && !loading ? (
         <EmptyState
           icon="⚠️"
-          title="加载失败"
+          title="Failed to load"
           description={error}
           action={
             <Button variant="secondary" onClick={() => void reload()}>
-              重试
+              Retry
             </Button>
           }
         />
@@ -92,20 +92,20 @@ export default function TaskBoardPage() {
       ) : data && data.count === 0 ? (
         <EmptyState
           icon={hasFilter ? '🔍' : '📭'}
-          title={hasFilter ? '没有符合条件的任务' : '广场上还没有任务'}
+          title={hasFilter ? 'No tasks match your filters' : 'No tasks on the board yet'}
           description={
             hasFilter
-              ? '换个分类或关键词试试，也可以直接发布一个。'
-              : '成为第一个发布任务的人吧。'
+              ? 'Try another category or keyword, or publish your own task.'
+              : 'Be the first to publish a task.'
           }
           action={
             hasFilter ? (
               <Button variant="secondary" onClick={() => apply({ ...DEFAULT_FILTERS })}>
-                清空筛选
+                Clear filters
               </Button>
             ) : (
               <Link to="/tasks/new">
-                <Button>发布任务</Button>
+                <Button>Publish task</Button>
               </Link>
             )
           }

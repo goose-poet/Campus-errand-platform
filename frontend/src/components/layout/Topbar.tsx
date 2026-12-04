@@ -12,10 +12,10 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: '广场', end: true },
-  { to: '/tasks/new', label: '发布' },
-  { to: '/my', label: '我的' },
-  { to: '/wallet', label: '钱包' },
+  { to: '/', label: 'Board', end: true },
+  { to: '/tasks/new', label: 'Publish' },
+  { to: '/my', label: 'My orders' },
+  { to: '/wallet', label: 'Wallet' },
 ];
 
 export default function Topbar() {
@@ -26,9 +26,9 @@ export default function Topbar() {
   const handleLogout = async () => {
     try {
       await logout();
-      toast.push('已退出登录', 'success');
+      toast.push('Signed out', 'success');
     } catch {
-      toast.push('退出失败，请重试', 'error');
+      toast.push('Sign-out failed, please retry', 'error');
     } finally {
       navigate('/login', { replace: true });
     }
@@ -39,9 +39,9 @@ export default function Topbar() {
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-6 px-4">
         <Link to="/" className="flex items-center gap-2 font-semibold text-slate-900">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600 text-sm text-white">
-            跑
+            CE
           </span>
-          校园跑腿
+          Campus Errand
         </Link>
 
         <nav className="hidden items-center gap-1 sm:flex">
@@ -74,7 +74,7 @@ export default function Topbar() {
                 }`
               }
             >
-              后台
+              Admin
             </NavLink>
           )}
         </nav>
@@ -82,15 +82,15 @@ export default function Topbar() {
         <div className="ml-auto flex items-center gap-3">
           {user && (
             <>
-              <span className="hidden text-sm text-slate-500 sm:inline">余额</span>
+              <span className="hidden text-sm text-slate-500 sm:inline">Balance</span>
               <span className="tabular-nums text-sm font-semibold text-slate-900">
                 {formatMoney(user.balance_cents)}
               </span>
 
               {user.runner_status === 'approved' && (
-                <Badge tone="green">跑腿员</Badge>
+                <Badge tone="green">Runner</Badge>
               )}
-              {user.role === 'admin' && <Badge tone="violet">管理员</Badge>}
+              {user.role === 'admin' && <Badge tone="violet">Admin</Badge>}
 
               <span className="text-sm text-slate-700">{user.username}</span>
 
@@ -99,7 +99,7 @@ export default function Topbar() {
                 onClick={handleLogout}
                 className="rounded-lg px-2.5 py-1.5 text-sm text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
               >
-                退出
+                Sign out
               </button>
             </>
           )}

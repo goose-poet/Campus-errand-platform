@@ -25,14 +25,14 @@ export default function Pagination({ page, pageSize, total, onChange }: Paginati
   };
 
   return (
-    <nav className="flex items-center justify-center gap-1.5 pt-6" aria-label="分页">
+    <nav className="flex items-center justify-center gap-1.5 pt-6" aria-label="Pagination">
       <button
         type="button"
         onClick={() => go(current - 1)}
         disabled={current <= 1}
         className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        上一页
+        Previous
       </button>
 
       {pageWindow(current, totalPages).map((number) => (
@@ -57,11 +57,11 @@ export default function Pagination({ page, pageSize, total, onChange }: Paginati
         disabled={current >= totalPages}
         className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        下一页
+        Next
       </button>
 
       <span className="ml-2 text-xs text-slate-400">
-        共 {total} 条 / {totalPages} 页
+        {total} items / {totalPages} pages
       </span>
     </nav>
   );

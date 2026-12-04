@@ -5,7 +5,7 @@ import { statusMeta } from '../../utils/format'
 /** 渲染 task.timeline[]，按时间升序；空数组显示「暂无记录」 */
 export default function TaskTimeline({ timeline }: { timeline: TimelineEntry[] }) {
   if (!timeline || timeline.length === 0) {
-    return <p className="note">暂无记录</p>
+    return <p className="note">No records yet</p>
   }
   return (
     <ol className="timeline">

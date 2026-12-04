@@ -34,18 +34,18 @@ export default function WalletPage() {
   const doTopup = async () => {
     const yuan = Number(amount)
     if (!yuan || yuan < 1 || yuan > 5000) {
-      push('充值金额需在 1–5000 元之间', 'error')
+      push('Top-up amount must be between 1 and 5000 CNY', 'error')
       return
     }
     setBusy(true)
     try {
       await topup(toCents(String(yuan)))
-      push('充值成功')
+      push('Top-up successful')
       setTopupOpen(false)
       setAmount('')
       refresh()
     } catch (e) {
-      push(e instanceof Error ? e.message : '充值失败', 'error')
+      push(e instanceof Error ? e.message : 'Top-up failed', 'error')
     } finally {
       setBusy(false)
     }
@@ -54,15 +54,15 @@ export default function WalletPage() {
   return (
     <div>
       <div className="mb-[18px] grid gap-3 sm:grid-cols-3">
-        <StatCard label="可用余额" value={wallet ? `${formatMoney(wallet.balance_cents)} 元` : '—'} />
-        <StatCard label="冻结中" value={wallet ? `${formatMoney(wallet.escrow_cents)} 元` : '—'} hint="进行中订单的托管金额" />
-        <StatCard label="累计收入" value={wallet ? `${formatMoney(wallet.income_cents)} 元` : '—'} />
+        <StatCard label="Available balance" value={wallet ? `${formatMoney(wallet.balance_cents)} CNY` : '—'} />
+        <StatCard label="In escrow" value={wallet ? `${formatMoney(wallet.escrow_cents)} CNY` : '—'} hint="Escrow held for active tasks" />
+        <StatCard label="Total income" value={wallet ? `${formatMoney(wallet.income_cents)} CNY` : '—'} />
       </div>
 
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           <button className={chipClass(filter === '')} onClick={() => setFilter('')}>
-            全部
+            All
           </button>
           {KINDS.map((k) => (
             <button key={k} className={chipClass(filter === k)} onClick={() => setFilter(k)}>
@@ -71,22 +71,22 @@ export default function WalletPage() {
           ))}
         </div>
         <Button variant="primary" onClick={() => setTopupOpen(true)}>
-          充值
+          Top up
         </Button>
       </div>
 
       {!txs || txs.results.length === 0 ? (
-        <EmptyState title="暂无流水" />
+        <EmptyState title="No transactions yet" />
       ) : (
         <>
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">类型</th>
-                  <th className="px-4 py-2 font-medium">金额</th>
-                  <th className="px-4 py-2 font-medium">变动后余额</th>
-                  <th className="px-4 py-2 font-medium">时间</th>
+                  <th className="px-4 py-2 font-medium">Type</th>
+                  <th className="px-4 py-2 font-medium">Amount</th>
+                  <th className="px-4 py-2 font-medium">Balance after</th>
+                  <th className="px-4 py-2 font-medium">Time</th>
                 </tr>
               </thead>
               <tbody>
@@ -95,9 +95,9 @@ export default function WalletPage() {
                     <td className="px-4 py-2">{TX_KIND_LABEL[t.kind] ?? t.kind}</td>
                     <td className={`px-4 py-2 font-medium ${t.amount_cents > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {t.amount_cents > 0 ? '+' : ''}
-                      {formatMoney(t.amount_cents)} 元
+                      {formatMoney(t.amount_cents)} CNY
                     </td>
-                    <td className="px-4 py-2">{formatMoney(t.balance_after_cents)} 元</td>
+                    <td className="px-4 py-2">{formatMoney(t.balance_after_cents)} CNY</td>
                     <td className="px-4 py-2">{t.created_at.replace('T', ' ').slice(0, 19)}</td>
                   </tr>
                 ))}
@@ -110,20 +110,20 @@ export default function WalletPage() {
 
       <Modal
         open={topupOpen}
-        title="充值"
+        title="Top up"
         onClose={() => setTopupOpen(false)}
         footer={
           <>
-            <Button onClick={() => setTopupOpen(false)}>取消</Button>
+            <Button onClick={() => setTopupOpen(false)}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={doTopup}>
-              确认充值
+              Confirm top-up
             </Button>
           </>
         }
       >
         <div className="space-y-2">
           <Input
-            label="充值金额（元，1–5000）"
+            label="Amount (CNY, 1–5000)"
             type="number"
             min={1}
             max={5000}
@@ -132,7 +132,7 @@ export default function WalletPage() {
             onValueChange={setAmount}
             placeholder="100"
           />
-          <p className="text-xs text-slate-500">单笔 1–5000 元，每日累计上限 5000 元。</p>
+          <p className="text-xs text-slate-500">1–5000 CNY per top-up, 5000 CNY per day.</p>
         </div>
       </Modal>
     </div>

@@ -40,21 +40,21 @@ export default function TaskCard({ task }: { task: TaskSummary }) {
         <span className="text-lg font-semibold tabular-nums text-rose-600">
           {formatMoney(task.reward_cents)}
         </span>
-        <span className="text-xs text-slate-500">悬赏</span>
+        <span className="text-xs text-slate-500">Reward</span>
         {task.est_cost_cents > 0 && (
           <span className="text-xs text-slate-500">
-            预算 {formatMoney(task.est_cost_cents)}
+            Budget {formatMoney(task.est_cost_cents)}
           </span>
         )}
         <span className="ml-auto text-xs text-slate-400">
-          托管 {formatMoney(total)}
+          Escrow {formatMoney(total)}
         </span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         <Badge tone="gray">{category.label}</Badge>
         {task.urgency === 'urgent' && <Badge tone={urgency.tone}>{urgency.label}</Badge>}
-        <span>{task.pending_bids} 人投标</span>
+        <span>{task.pending_bids} bids</span>
         <span className="ml-auto tabular-nums">{formatLeft(task.minutes_left)}</span>
       </div>
 
@@ -62,13 +62,13 @@ export default function TaskCard({ task }: { task: TaskSummary }) {
         <span className="truncate">
           {task.requester_name}
           {typeof task.requester_credit === 'number' && (
-            <span className="ml-1 text-slate-400">信用 {task.requester_credit}</span>
+            <span className="ml-1 text-slate-400">Credit {task.requester_credit}</span>
           )}
         </span>
         {live ? (
-          <span className="font-medium text-brand-600">查看详情 →</span>
+          <span className="font-medium text-brand-600">View details →</span>
         ) : (
-          <span className="text-slate-400">已截止</span>
+          <span className="text-slate-400">Deadline passed</span>
         )}
       </div>
     </>

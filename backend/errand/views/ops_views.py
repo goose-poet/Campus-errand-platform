@@ -30,9 +30,9 @@ class WalletView(APIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, (NotAuthenticated, AuthenticationFailed)):
-            exc = BusinessError('UNAUTHENTICATED', '请登录后再操作')
+            exc = BusinessError('UNAUTHENTICATED', 'Please sign in first')
         elif isinstance(exc, ParseError):
-            exc = BusinessError('VALIDATION_ERROR', '请求体不是有效的 JSON')
+            exc = BusinessError('VALIDATION_ERROR', 'Request body is not valid JSON')
 
         if isinstance(exc, BusinessError):
             response = super().handle_exception(exc)
@@ -55,7 +55,7 @@ class WalletTransactionsView(WalletView):
         except ValueError:
             page_number = 0
         if page_number < 1:
-            raise BusinessError('VALIDATION_ERROR', '页码必须是正整数', {'page': '必须是正整数'})
+            raise BusinessError('VALIDATION_ERROR', 'Page must be a positive integer', {'page': 'must be a positive integer'})
 
         transactions = WalletTx.objects.filter(user_id=request.user.pk)
         kind = request.query_params.get('kind')
@@ -83,7 +83,7 @@ class WalletTopupView(WalletView):
     def post(self, request):
         payload = request.data
         if not isinstance(payload, Mapping):
-            raise BusinessError('VALIDATION_ERROR', '请求体必须是 JSON 对象')
+            raise BusinessError('VALIDATION_ERROR', 'Request body must be a JSON object')
         return Response(wallet_service.topup(request.user, payload.get('amount_cents')))
 
 

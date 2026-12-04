@@ -30,17 +30,17 @@ export default function BidList({ bids, reward, taskStatus, requesterId, onChang
     setBusy(true)
     try {
       await acceptBid(confirm.id)
-      push('已选中该跑腿员，其余投标已自动拒绝')
+      push('Runner selected; other bids were rejected')
       setConfirm(null)
       onChanged()
     } catch (e) {
-      push(e instanceof Error ? e.message : '操作失败', 'error')
+      push(e instanceof Error ? e.message : 'Action failed', 'error')
     } finally {
       setBusy(false)
     }
   }
 
-  if (!bids.length) return <p className="note">暂无投标</p>
+  if (!bids.length) return <p className="note">No bids yet</p>
 
   return (
     <>
@@ -55,8 +55,8 @@ export default function BidList({ bids, reward, taskStatus, requesterId, onChang
                   <strong>{b.runner_name}</strong>{' '}
                   <span className="note">★ {b.runner_rating.toFixed(1)}</span>
                   <div className="note">
-                    {b.eta_minutes} 分钟 · {formatMoney(b.quoted_fee_cents ?? reward)} 元
-                    {b.quoted_fee_cents === null && '（按悬赏）'}
+                    {b.eta_minutes} min · {formatMoney(b.quoted_fee_cents ?? reward)} CNY
+                    {b.quoted_fee_cents === null && '(by reward)'}
                   </div>
                 </div>
               </div>
@@ -64,7 +64,7 @@ export default function BidList({ bids, reward, taskStatus, requesterId, onChang
                 <Badge tone={meta.tone}>{meta.label}</Badge>
                 {canSelect && b.status === 'pending' && (
                   <Button variant="primary" size="sm" onClick={() => setConfirm(b)}>
-                    选他
+                    Select
                   </Button>
                 )}
               </div>
@@ -75,19 +75,19 @@ export default function BidList({ bids, reward, taskStatus, requesterId, onChang
 
       <Modal
         open={confirm != null}
-        title="确认选中该跑腿员？"
+        title="Select this runner?"
         onClose={() => setConfirm(null)}
         footer={
           <>
-            <Button onClick={() => setConfirm(null)}>再想想</Button>
+            <Button onClick={() => setConfirm(null)}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={doAccept}>
-              确认选中
+              Confirm selection
             </Button>
           </>
         }
       >
         <p className="note" style={{ margin: 0 }}>
-          确认后，该订单的<b>其余投标将被拒绝</b>，托管资金保留至订单完成才结算。
+          After confirming, the task’s <b>other bids will be rejected</b>; the escrowed funds are held until the task is completed.
         </p>
       </Modal>
     </>

@@ -154,19 +154,19 @@ def api_exception_handler(exc, context):
         return None
 
     if isinstance(exc, ValidationError):
-        code, message = 'VALIDATION_ERROR', '请求参数不合法'
+        code, message = 'VALIDATION_ERROR', 'Invalid request parameters'
         fields = _flatten_validation(exc.detail)
     elif isinstance(exc, (NotAuthenticated, AuthenticationFailed)):
-        code, message, fields = 'UNAUTHENTICATED', '未登录或 Token 已失效', None
+        code, message, fields = 'UNAUTHENTICATED', 'Not signed in or the token has expired', None
     elif isinstance(exc, PermissionDenied):
-        code, message, fields = 'FORBIDDEN', '没有权限执行该操作', None
+        code, message, fields = 'FORBIDDEN', 'You do not have permission to do this', None
     elif isinstance(exc, NotFound):
-        code, message, fields = 'NOT_FOUND', '资源不存在', None
+        code, message, fields = 'NOT_FOUND', 'Resource not found', None
     elif isinstance(exc, APIException):
         code = getattr(exc, 'default_code', 'error').upper()
         message, fields = str(exc.detail), None
     else:  # pragma: no cover - defensive, DRF already handled the known types
-        code, message, fields = 'SERVER_ERROR', '服务器内部错误', None
+        code, message, fields = 'SERVER_ERROR', 'Internal server error', None
 
     body = {'code': code, 'message': message}
     if fields:

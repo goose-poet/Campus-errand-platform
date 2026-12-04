@@ -28,7 +28,7 @@ export default function CategoryPie({ data }: { data: CategoryMetric[] }) {
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-      <svg viewBox="0 0 200 200" style={{ width: 170, height: 170, flexShrink: 0 }} role="img" aria-label="分类占比">
+      <svg viewBox="0 0 200 200" style={{ width: 170, height: 170, flexShrink: 0 }} role="img" aria-label="Category share">
         {segments.map((s, i) => (
           <circle
             key={i}
@@ -47,7 +47,7 @@ export default function CategoryPie({ data }: { data: CategoryMetric[] }) {
           {total}
         </text>
         <text x={100} y={116} textAnchor="middle" fontSize={12} fill="#6b7a74">
-          总单量
+          Total orders
         </text>
       </svg>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: 13, minWidth: 120 }}>

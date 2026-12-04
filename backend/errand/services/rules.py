@@ -46,7 +46,7 @@ _TRANSITIONS = {
 def assert_transition(from_status: str, to_status: str) -> None:
     """S18: check the state pair only. User-facing services also check the action."""
     if (from_status, to_status) not in _TRANSITIONS:
-        raise InvalidTransition(f"不允许从 {from_status} 转为 {to_status}")
+        raise InvalidTransition(f"Cannot move from {from_status} to {to_status}")
 
 
 def _authorized(task: OrderState, viewer: Viewer, role: str) -> bool:
@@ -61,15 +61,15 @@ def assert_user_action(task: OrderState, viewer: Viewer, action: str, to_status:
     """Validate the server-selected action as well as the caller's relationship to the order."""
     if task.status == "matched" and to_status == "cancelled":
         if action != "cancel":
-            raise InvalidTransition("此操作不能取消订单")
+            raise InvalidTransition("This action cannot cancel the task")
         if viewer.id != task.requester_id:
-            raise ActionForbidden("仅发布者可请求取消")
+            raise ActionForbidden("Only the publisher can request cancellation")
     assert_transition(task.status, to_status)
     expected_action, role = _TRANSITIONS[task.status, to_status]
     if action != expected_action:
-        raise InvalidTransition("此状态变更属于其他操作")
+        raise InvalidTransition("This status change belongs to another action")
     if not _authorized(task, viewer, role):
-        raise ActionForbidden("当前用户无权执行此操作")
+        raise ActionForbidden("The current user may not perform this action")
 
 
 def next_statuses(task: OrderState, viewer: Viewer) -> list[str]:
@@ -95,7 +95,7 @@ def validate_print_field_scope(category: str, fields: Mapping[str, object]) -> N
     if category != "print":
         for field in _PRINT_FIELDS:
             if fields.get(field) is not None:
-                raise ValueError(f"{field} 仅适用于文印订单")
+                raise ValueError(f"{field} only applies to print tasks")
 
 
 def estimate_print_price(
@@ -103,15 +103,15 @@ def estimate_print_price(
 ) -> int:
     """Return the printing cost in cents, rounding duplex sheets per copy."""
     if type(pages) is not int or not 1 <= pages <= 1000:
-        raise ValueError("pages 必须为 1–1000 的整数")
+        raise ValueError("pages must be an integer between 1 and 1000")
     if type(copies) is not int or not 1 <= copies <= 50:
-        raise ValueError("copies 必须为 1–50 的整数")
+        raise ValueError("copies must be an integer between 1 and 50")
     if color_mode not in ("bw", "color"):
-        raise ValueError("color_mode 必须为 bw 或 color")
+        raise ValueError("color_mode must be bw or color")
     if not isinstance(duplex, int) or duplex not in (0, 1):
-        raise ValueError("duplex 必须为 0 或 1")
+        raise ValueError("duplex must be 0 or 1")
     if paper_size not in ("A4", "A3"):
-        raise ValueError("paper_size 必须为 A4 或 A3")
+        raise ValueError("paper_size must be A4 or A3")
 
     sheets_per_copy = (pages + 1) // 2 if duplex else pages
     return sheets_per_copy * copies * _PRICE_PER_SHEET_CENTS[paper_size, color_mode]

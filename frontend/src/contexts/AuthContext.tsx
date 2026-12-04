@@ -107,6 +107,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth 必须在 AuthProvider 内使用');
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }

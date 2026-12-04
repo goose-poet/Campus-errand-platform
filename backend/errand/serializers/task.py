@@ -26,7 +26,7 @@ class PageQuery(serializers.Serializer):
     def validate_status(self, value):
         statuses = [item.strip() for item in value.split(',')]
         if any(item not in TaskStatus.values for item in statuses):
-            raise serializers.ValidationError('包含未知订单状态。')
+            raise serializers.ValidationError('Unknown task status.')
         return statuses
 
 
@@ -72,7 +72,7 @@ class CreateInput(serializers.Serializer):
         # Python's ISO parser also accepts a date without a time.
         raw = self.initial_data['deadline']
         if not isinstance(raw, str) or not any(char in raw for char in 'Tt '):
-            raise serializers.ValidationError('须提供截止日期与时间。')
+            raise serializers.ValidationError('A deadline date and time are required.')
         return parsed
 
     def validate(self, data):
@@ -97,14 +97,14 @@ class CreateInput(serializers.Serializer):
         # B's print order has one line per specification, priced per copy.
         per_copy = price // copies
         if price > 200000 or per_copy > 100000:
-            raise serializers.ValidationError('文印金额超出订单预算或明细单价上限。')
+            raise serializers.ValidationError('Print amount exceeds the task budget or the unit-price limit.')
         if 'est_cost_cents' in data and data['est_cost_cents'] != price:
-            raise serializers.ValidationError({'est_cost_cents': '与服务器文印报价不一致。'})
+            raise serializers.ValidationError({'est_cost_cents': 'Print quote does not match the server price.'})
         line = dict(item_name=f'{paper} 文印', quantity=copies, unit_price_cents=per_copy)
         echoed = data.get('items')
         if echoed:
             if len(echoed) != 1 or any(echoed[0][key] != value for key, value in line.items()):
-                raise serializers.ValidationError({'items': '文印订单只接受与规格和报价一致的文印明细。'})
+                raise serializers.ValidationError({'items': 'Print tasks only accept print items matching the spec and quote.'})
             if 'note' in echoed[0]:
                 line['note'] = echoed[0]['note']
         data.update(print_pages=pages, print_copies=copies, print_color=color,

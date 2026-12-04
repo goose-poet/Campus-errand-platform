@@ -12,7 +12,7 @@ def task_bids(request, task_id):
         return Response(list_bids(request.user, task_id))
     data = request.data
     if not isinstance(data, dict):
-        raise ValidationError('请求体必须是 JSON 对象。')
+        raise ValidationError('Request body must be a JSON object.')
     result = submit_bid(request.user, task_id, data.get('eta_minutes'),
                         data.get('quoted_fee_cents'), data.get('message', ''))
     return Response(result, status=201)

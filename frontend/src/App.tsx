@@ -16,11 +16,11 @@ function NotFound() {
     <div className="flex min-h-screen items-center justify-center px-4">
       <EmptyState
         icon="🧭"
-        title="页面不存在"
-        description="检查一下地址，或者回广场看看。"
+        title="Page not found"
+        description="Check the address, or head back to the board."
         action={
           <Link to="/" className="text-sm font-medium text-brand-600 underline">
-            回到广场
+            Back to board
           </Link>
         }
       />

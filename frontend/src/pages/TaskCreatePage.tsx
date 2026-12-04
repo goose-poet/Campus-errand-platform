@@ -25,7 +25,7 @@ export default function TaskCreatePage() {
     try {
       const result = await createTask(payload);
       setCreated(result);
-      toast.push('发布成功，悬赏已冻结', 'success');
+      toast.push('Published, reward escrowed', 'success');
       // 余额变了，顶栏要跟着变；失败也不该影响「发布成功」这个结论。
       void refreshUser().catch(() => undefined);
     } catch (caught) {
@@ -35,7 +35,7 @@ export default function TaskCreatePage() {
           setInsufficient(true);
         }
       } else {
-        toast.push('发布失败，请检查网络', 'error');
+        toast.push('Publish failed, check your connection', 'error');
       }
     } finally {
       setSubmitting(false);
@@ -51,33 +51,33 @@ export default function TaskCreatePage() {
           <div className="text-3xl" aria-hidden="true">
             ✅
           </div>
-          <h1 className="mt-2 text-lg font-semibold text-emerald-900">订单已发布</h1>
+          <h1 className="mt-2 text-lg font-semibold text-emerald-900">Task published</h1>
           <p className="mt-1 text-sm text-emerald-800">
-            订单号 #{created.id}，托管 {formatMoney(escrow)} 已从余额冻结。
+            Task #{created.id}: {formatMoney(escrow)} escrowed from your balance.
           </p>
 
           <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
             <div>
-              <dt className="text-emerald-700/70">悬赏</dt>
+              <dt className="text-emerald-700/70">Reward</dt>
               <dd className="mt-0.5 font-medium tabular-nums text-emerald-900">
                 {formatMoney(created.reward_cents)}
               </dd>
             </div>
             <div>
-              <dt className="text-emerald-700/70">预算 / 文印费</dt>
+              <dt className="text-emerald-700/70">Budget / print cost</dt>
               <dd className="mt-0.5 font-medium tabular-nums text-emerald-900">
                 {formatMoney(created.est_cost_cents)}
               </dd>
             </div>
             <div>
-              <dt className="text-emerald-700/70">冻结后余额</dt>
+              <dt className="text-emerald-700/70">Balance after freeze</dt>
               <dd className="mt-0.5 font-medium tabular-nums text-emerald-900">
                 {formatMoney(created.wallet_balance_cents)}
               </dd>
             </div>
             <div>
-              <dt className="text-emerald-700/70">状态</dt>
-              <dd className="mt-0.5 font-medium text-emerald-900">招募中</dd>
+              <dt className="text-emerald-700/70">Status</dt>
+              <dd className="mt-0.5 font-medium text-emerald-900">Recruiting</dd>
             </div>
           </dl>
 
@@ -88,13 +88,13 @@ export default function TaskCreatePage() {
                 setFormKey((key) => key + 1);
               }}
             >
-              再发一单
+              Publish another
             </Button>
             <Link to="/">
-              <Button variant="secondary">回广场</Button>
+              <Button variant="secondary">Back to board</Button>
             </Link>
             <Link to={`/tasks/${created.id}`}>
-              <Button variant="ghost">查看详情 →</Button>
+              <Button variant="ghost">View details →</Button>
             </Link>
           </div>
         </div>
@@ -105,22 +105,22 @@ export default function TaskCreatePage() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">发布任务</h1>
+        <h1 className="text-xl font-semibold text-slate-900">Publish task</h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          发布时会把「悬赏 + 预算」一并冻结，取消可全额退回。
+          The reward and budget are escrowed on publish and fully refunded on cancellation.
         </p>
         {user && (
           <p className="mt-1 text-xs text-slate-400">
-            当前余额 {formatMoney(user.balance_cents)}
+            Balance {formatMoney(user.balance_cents)}
           </p>
         )}
       </div>
 
       {insufficient && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <span>余额不足以支付本次托管，请先充值。</span>
+          <span>Insufficient balance for this escrow. Please top up first.</span>
           <Link to="/wallet" className="font-medium underline">
-            去钱包充值
+            Go to wallet top-up
           </Link>
         </div>
       )}

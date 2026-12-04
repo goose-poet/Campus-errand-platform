@@ -29,7 +29,7 @@ class RegistrationInput(serializers.Serializer):
     def validate_email(self, value):
         domain = value.rsplit('@', 1)[1]
         if not domain.isascii() or domain.lower() != 'my.cityu.edu.hk':
-            raise serializers.ValidationError('请使用 @my.cityu.edu.hk 学生邮箱。')
+            raise serializers.ValidationError('Please use a @my.cityu.edu.hk student email.')
         return value.lower()
 
 

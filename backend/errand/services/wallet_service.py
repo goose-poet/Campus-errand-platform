@@ -83,8 +83,8 @@ def _post(user: User | int, delta: int, kind: str, task: Task | int | None = Non
     eligible_users = users.filter(balance_cents__gte=-delta) if delta < 0 else users
     if eligible_users.update(balance_cents=F('balance_cents') + delta) == 0:
         if delta < 0 and users.exists():
-            raise BusinessError('INSUFFICIENT_BALANCE', '余额不足')
-        raise BusinessError('NOT_FOUND', '用户不存在')
+            raise BusinessError('INSUFFICIENT_BALANCE', 'Insufficient balance')
+        raise BusinessError('NOT_FOUND', 'User not found')
 
     new_balance = users.values_list('balance_cents', flat=True).get()
     WalletTx.objects.create(
@@ -109,7 +109,7 @@ def _platform_user_id() -> int:
 def _require_positive_int(amount_cents: object, field: str = 'amount_cents') -> None:
     if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0:
         raise BusinessError(
-            'VALIDATION_ERROR', '金额必须是正整数（分）', fields={field: '必须是正整数'}
+            'VALIDATION_ERROR', '金额必须是正整数（分）', fields={field: 'must be a positive integer'}
         )
 
 
@@ -140,7 +140,7 @@ def refund(user: User, task: Task, amount_cents: int) -> int:
     _require_positive_int(amount_cents)
     outstanding = escrow_outstanding(task)
     if amount_cents > outstanding:
-        raise BusinessError('INVALID_STATE', f'退款 {amount_cents} 超过剩余托管 {outstanding}')
+        raise BusinessError('INVALID_STATE', f'Refund {amount_cents} exceeds remaining escrow {outstanding}')
     return _post(user, amount_cents, KIND_REFUND, task)
 
 
@@ -149,7 +149,7 @@ def refund_escrow(task: Task) -> int:
     """将订单剩余托管全额退回需求方，返回实际退款金额。"""
     outstanding = escrow_outstanding(task)
     if outstanding <= 0:
-        raise BusinessError('INVALID_STATE', '该订单没有可退的托管资金')
+        raise BusinessError('INVALID_STATE', 'No refundable escrow for this task')
     _post(task.requester_id, outstanding, KIND_REFUND, task)
     return outstanding
 
@@ -167,18 +167,18 @@ def _actual_fee(task: Task) -> int:
 def release(task: Task) -> dict[str, int]:
     """S09 分账。调用方负责在同一外层事务内用条件更新完成订单。"""
     if task.runner_id is None:
-        raise BusinessError('INVALID_STATE', '订单没有接单者，无法放款')
+        raise BusinessError('INVALID_STATE', 'No runner on this task; cannot release funds')
 
     outstanding = escrow_outstanding(task)
     if outstanding <= 0 or outstanding != _frozen_total(task.pk):
-        raise BusinessError('INVALID_STATE', '该订单托管已结算或已退款')
+        raise BusinessError('INVALID_STATE', 'Escrow for this task is already settled or refunded')
 
     est_cost = task.est_cost_cents or 0
     fee = _actual_fee(task)
     try:
         settlement = split_settlement(outstanding, est_cost, fee)
     except ValueError as exc:
-        raise BusinessError('INVALID_STATE', f'托管额与订单金额不一致：{exc}') from None
+        raise BusinessError('INVALID_STATE', f'Escrow does not match the task amount: {exc}') from None
 
     # 余额更新只产生非零流水。
     if settlement.runner_in:
@@ -212,7 +212,7 @@ def topup(user: User, amount_cents: int) -> dict[str, int]:
     if not TOPUP_MIN_CENTS <= amount_cents <= TOPUP_MAX_CENTS:
         raise BusinessError(
             'VALIDATION_ERROR',
-            '单笔充值需在 1–5000 元之间',
+            'A single top-up must be between 1 and 5000 CNY',
             fields={'amount_cents': f'{TOPUP_MIN_CENTS}–{TOPUP_MAX_CENTS}'},
         )
 
@@ -220,7 +220,7 @@ def topup(user: User, amount_cents: int) -> dict[str, int]:
     if used + amount_cents > TOPUP_DAILY_LIMIT_CENTS:
         remaining = TOPUP_DAILY_LIMIT_CENTS - used
         raise BusinessError(
-            'RULE_VIOLATION', f'今日充值已达上限，还可充值 {remaining / 100:.2f} 元'
+            'RULE_VIOLATION', f'Daily top-up limit reached; {remaining / 100:.2f} CNY remaining'
         )
 
     _post(user, amount_cents, KIND_TOPUP)

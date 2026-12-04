@@ -75,22 +75,22 @@ function validate(state: FormState): { payload: CreateTaskPayload | null; errors
   const errors: string[] = [];
 
   const title = state.title.trim();
-  if (title.length < 2 || title.length > 120) errors.push('标题需 2–120 个字符');
+  if (title.length < 2 || title.length > 120) errors.push('Title must be 2–120 characters');
 
-  if (!state.pickup.trim()) errors.push('请填写取货地点');
-  if (!state.dropoff.trim()) errors.push('请填写送达地点');
+  if (!state.pickup.trim()) errors.push('Enter the pickup address');
+  if (!state.dropoff.trim()) errors.push('Enter the delivery address');
 
   const reward = toCents(state.reward);
-  if (!Number.isFinite(reward)) errors.push('悬赏金额格式不正确');
-  else if (reward < 100 || reward > 50000) errors.push('悬赏需在 ¥1.00 – ¥500.00 之间');
+  if (!Number.isFinite(reward)) errors.push('Invalid reward amount');
+  else if (reward < 100 || reward > 50000) errors.push('Reward must be between ¥1.00 and ¥500.00');
 
-  if (!state.deadline) errors.push('请选择截止时间');
+  if (!state.deadline) errors.push('Pick a deadline');
   else if (new Date(state.deadline).getTime() <= Date.now()) {
-    errors.push('截止时间必须晚于当前时间');
+    errors.push('Deadline must be in the future');
   }
 
   const phone = state.contactPhone.trim();
-  if (phone && (phone.length < 8 || phone.length > 20)) errors.push('联系电话需 8–20 位');
+  if (phone && (phone.length < 8 || phone.length > 20)) errors.push('Contact phone must be 8–20 digits');
 
   const payload: CreateTaskPayload = {
     title,
@@ -112,11 +112,11 @@ function validate(state: FormState): { payload: CreateTaskPayload | null; errors
     const price = estimatePrintPrice(pages, copies, state.color, state.duplex, state.paper);
 
     if (!Number.isFinite(price)) {
-      errors.push('文印参数不合法：页数 1–1000、份数 1–50');
+      errors.push('Invalid print settings: pages 1–1000, copies 1–50');
     } else if (price > PRINT_LIMITS.estCostMaxCents) {
-      errors.push('文印总价超过 ¥2000.00 上限');
+      errors.push('Print total exceeds the ¥2000.00 limit');
     } else if (Math.floor(price / copies) > PRINT_LIMITS.lineUnitMaxCents) {
-      errors.push('每份单价超过 ¥1000.00 上限');
+      errors.push('Unit price exceeds the ¥1000.00 limit');
     } else {
       payload.est_cost_cents = price;
       payload.print_pages = pages;
@@ -128,8 +128,8 @@ function validate(state: FormState): { payload: CreateTaskPayload | null; errors
   } else {
     // 普通单：预算由用户自己填，缺省 0；明细行是附属信息，可以不填。
     const cost = state.estCost.trim() ? toCents(state.estCost) : 0;
-    if (!Number.isFinite(cost)) errors.push('预算金额格式不正确');
-    else if (cost > 200000) errors.push('预算不能超过 ¥2000.00');
+    if (!Number.isFinite(cost)) errors.push('Invalid budget amount');
+    else if (cost > 200000) errors.push('Budget cannot exceed ¥2000.00');
     else payload.est_cost_cents = cost;
 
     const items = state.items
@@ -151,7 +151,7 @@ function validate(state: FormState): { payload: CreateTaskPayload | null; errors
         item.unit_price_cents > PRINT_LIMITS.lineUnitMaxCents,
     );
     if (badItem) {
-      errors.push('明细行需填名称，数量 1–99，单价 ¥0 – ¥1000');
+      errors.push('Each line needs a name, quantity 1–99, unit price ¥0–¥1000');
     } else if (items.length > 0) {
       payload.items = items;
     }
@@ -211,23 +211,23 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
     // 用户看到的是英文 tooltip 而不是我们自己的中文提示，验收时口径也对不上。
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-        <h2 className="mb-4 text-sm font-semibold text-slate-900">基本信息</h2>
+        <h2 className="mb-4 text-sm font-semibold text-slate-900">Basics</h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Input
-              label="标题"
+              label="Title"
               required
               value={form.title}
               onValueChange={(value) => patch({ title: value })}
-              placeholder="例：帮取西门快递站的包裹"
+              placeholder="e.g. Pick up a parcel at the West Gate station"
               maxLength={120}
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="task-category" className="text-sm font-medium text-slate-700">
-              分类<span className="ml-0.5 text-rose-500">*</span>
+              Category<span className="ml-0.5 text-rose-500">*</span>
             </label>
             <select
               id="task-category"
@@ -245,7 +245,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="task-urgency" className="text-sm font-medium text-slate-700">
-              紧急程度
+              Urgency
             </label>
             <select
               id="task-urgency"
@@ -253,30 +253,30 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
               value={form.urgency}
               onChange={(event) => patch({ urgency: event.target.value as Urgency })}
             >
-              <option value="normal">普通</option>
-              <option value="urgent">加急</option>
+              <option value="normal">Normal</option>
+              <option value="urgent">Urgent</option>
             </select>
           </div>
 
           <Input
-            label="取货地点"
+            label="Pickup address"
             required
             value={form.pickup}
             onValueChange={(value) => patch({ pickup: value })}
-            placeholder="例：西门菜鸟驿站"
+            placeholder="e.g. West Gate parcel locker"
             maxLength={120}
           />
           <Input
-            label="送达地点"
+            label="Delivery address"
             required
             value={form.dropoff}
             onValueChange={(value) => patch({ dropoff: value })}
-            placeholder="例：梅园 6 栋 502"
+            placeholder="e.g. Meiyuan Building 6, Room 502"
             maxLength={120}
           />
 
           <Input
-            label="悬赏金额（元）"
+            label="Reward (CNY)"
             required
             type="number"
             value={form.reward}
@@ -285,29 +285,29 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
             min={1}
             max={500}
             step={0.01}
-            hint="¥1.00 – ¥500.00，成交后从托管里扣"
+            hint="¥1.00 – ¥500.00, deducted from escrow on settlement"
           />
 
           <Input
-            label="截止时间"
+            label="Deadline"
             required
             type="datetime-local"
             value={form.deadline}
             onValueChange={(value) => patch({ deadline: value })}
-            hint="过了这个时间没被选中就自动过期"
+            hint="Expires automatically if no one is selected by then"
           />
 
           <Input
-            label="联系电话"
+            label="Contact phone"
             value={form.contactPhone}
             onValueChange={(value) => patch({ contactPhone: value })}
-            placeholder="选填，仅双方可见"
+            placeholder="Optional, visible to both parties"
             maxLength={20}
           />
 
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <label htmlFor="task-desc" className="text-sm font-medium text-slate-700">
-              备注
+              Notes
             </label>
             <textarea
               id="task-desc"
@@ -315,7 +315,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
               onChange={(event) => patch({ description: event.target.value })}
               rows={3}
               maxLength={500}
-              placeholder="补充说明，比如取件码、口味要求"
+              placeholder="Extra notes, e.g. pickup code or preferences"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm
                 outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
             />
@@ -326,19 +326,19 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
       {form.category === 'print' ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
           <div className="mb-1 flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">文印规格</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Print specs</h2>
             <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700">
-              价格由服务端计算
+              Price is calculated by the server
             </span>
           </div>
           <p className="mb-4 text-xs text-slate-500">
-            单价 A4 黑白 ¥0.20 / A4 彩色 ¥0.80 / A3 黑白 ¥0.40 / A3 彩色 ¥1.60（每张），
-            双面按每份页数向上取整。
+            A4 B&W ¥0.20 / A4 color ¥0.80 / A3 B&W ¥0.40 / A3 color ¥1.60 per sheet,
+            Double-sided is rounded up per copy.
           </p>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
-              label="页数（单份）"
+              label="Pages (per copy)"
               required
               type="number"
               value={form.pages}
@@ -348,7 +348,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
               step={1}
             />
             <Input
-              label="份数"
+              label="Copies"
               required
               type="number"
               value={form.copies}
@@ -360,7 +360,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="print-color" className="text-sm font-medium text-slate-700">
-                色彩
+                Color
               </label>
               <select
                 id="print-color"
@@ -368,14 +368,14 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
                 value={form.color}
                 onChange={(event) => patch({ color: event.target.value as PrintColor })}
               >
-                <option value="bw">黑白</option>
-                <option value="color">彩色</option>
+                <option value="bw">B&W</option>
+                <option value="color">Color</option>
               </select>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="print-paper" className="text-sm font-medium text-slate-700">
-                纸张
+                Paper
               </label>
               <select
                 id="print-paper"
@@ -395,25 +395,25 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
                 onChange={(event) => patch({ duplex: event.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-200"
               />
-              双面打印（每份 {Number.isFinite(sheetsPerCopy) ? sheetsPerCopy : '—'} 张）
+              Double-sided ({Number.isFinite(sheetsPerCopy) ? sheetsPerCopy : '—'} sheets per copy)
             </label>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm">
             <span className="text-slate-500">
-              单价 {formatMoney(PRICE_PER_SHEET_CENTS[form.paper][form.color])} / 张
+              Unit {formatMoney(PRICE_PER_SHEET_CENTS[form.paper][form.color])} / sheet
             </span>
-            <span className="text-slate-500">共 {totalSheets} 张</span>
+            <span className="text-slate-500">{totalSheets} sheets</span>
             <span className="ml-auto font-semibold tabular-nums text-slate-900">
-              文印费 {formatMoney(printPrice)}
+              Print cost {formatMoney(printPrice)}
             </span>
           </div>
         </section>
       ) : (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-          <h2 className="mb-1 text-sm font-semibold text-slate-900">费用明细</h2>
+          <h2 className="mb-1 text-sm font-semibold text-slate-900">Cost breakdown</h2>
           <p className="mb-4 text-xs text-slate-500">
-            预算用于垫付商品费用，成交后按实际支出多退少补；不垫付可以留空。
+            The budget covers goods the runner advances; it is settled afterwards and can be left empty.
           </p>
 
           <div className="flex flex-col gap-3">
@@ -421,16 +421,16 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
               <div key={row.key} className="grid grid-cols-12 items-end gap-2">
                 <div className="col-span-6">
                   <Input
-                    label={index === 0 ? '名称' : undefined}
+                    label={index === 0 ? 'Name' : undefined}
                     value={row.name}
                     onValueChange={(value) => updateItem(row.key, { name: value })}
-                    placeholder="例：冰美式 ×1"
+                    placeholder="e.g. Iced americano ×1"
                     maxLength={60}
                   />
                 </div>
                 <div className="col-span-2">
                   <Input
-                    label={index === 0 ? '数量' : undefined}
+                    label={index === 0 ? 'Qty' : undefined}
                     type="number"
                     value={row.quantity}
                     onValueChange={(value) => updateItem(row.key, { quantity: value })}
@@ -441,7 +441,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
                 </div>
                 <div className="col-span-3">
                   <Input
-                    label={index === 0 ? '单价（元）' : undefined}
+                    label={index === 0 ? 'Unit price (CNY)' : undefined}
                     type="number"
                     value={row.unitPrice}
                     onValueChange={(value) => updateItem(row.key, { unitPrice: value })}
@@ -462,7 +462,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
                       }))
                     }
                     disabled={form.items.length <= 1}
-                    aria-label="删除这一行"
+                    aria-label="Remove this line"
                   >
                     ✕
                   </Button>
@@ -485,12 +485,12 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
                   }))
                 }
               >
-                + 添加一行
+                + Add line
               </Button>
             </div>
 
             <Input
-              label="预算（元）"
+              label="Budget (CNY)"
               type="number"
               value={form.estCost}
               onValueChange={(value) => patch({ estCost: value })}
@@ -498,7 +498,7 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
               min={0}
               max={2000}
               step={0.01}
-              hint="需要跑腿员垫付时填写，会一并冻结，收货后按实结算"
+              hint="Fill in if the runner needs to advance money; it is escrowed and settled on delivery"
             />
           </div>
         </section>
@@ -507,26 +507,26 @@ export default function TaskForm({ onSubmit, submitting }: TaskFormProps) {
       <section className="rounded-2xl border border-brand-200 bg-brand-50/60 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-brand-700">发布后立即冻结</div>
+            <div className="text-xs font-medium text-brand-700">Frozen immediately on publish</div>
             <div className="mt-1 text-2xl font-semibold tabular-nums text-brand-700">
               {formatMoney(escrowCents)}
             </div>
             <div className="mt-1 text-xs text-brand-700/70">
-              悬赏 {formatMoney(Number.isFinite(rewardCents) ? rewardCents : Number.NaN)}
+              Reward {formatMoney(Number.isFinite(rewardCents) ? rewardCents : Number.NaN)}
               {' + '}
-              {form.category === 'print' ? '文印费' : '预算'}{' '}
+              {form.category === 'print' ? 'Print cost' : 'Budget'}{' '}
               {formatMoney(Number.isFinite(costCents) ? costCents : Number.NaN)}
-              {' = 托管'}
+              {' = escrow'}
             </div>
           </div>
 
           <Button type="submit" loading={submitting} disabled={submitting}>
-            发布并冻结
+            Publish and escrow
           </Button>
         </div>
 
         <p className="mt-3 text-xs text-brand-700/70">
-          取消订单会全额退回；确认收货后平台抽取成交价的 10% 作为佣金。
+          Cancelling refunds in full; on receipt the platform takes 10% of the settled price as commission.
         </p>
       </section>
 

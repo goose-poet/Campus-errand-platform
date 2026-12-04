@@ -17,10 +17,10 @@ export const DEFAULT_FILTERS: BoardFilters = { sort: 'latest', q: '' };
 const CATEGORIES: Category[] = ['food', 'medicine', 'print', 'document', 'other'];
 
 const SORTS: { value: BoardSort; label: string }[] = [
-  { value: 'latest', label: '最新发布' },
-  { value: 'reward', label: '悬赏最高' },
-  { value: 'deadline', label: '最快截止' },
-  { value: 'value', label: '性价比' },
+  { value: 'latest', label: 'Newest' },
+  { value: 'reward', label: 'Highest reward' },
+  { value: 'deadline', label: 'Ending soonest' },
+  { value: 'value', label: 'Value' },
 ];
 
 const SELECT_CLASS =
@@ -53,7 +53,7 @@ export default function TaskFilterBar({ value, onApply }: TaskFilterBarProps) {
       }}
     >
       <select
-        aria-label="分类"
+        aria-label="Category"
         className={SELECT_CLASS}
         value={value.category ?? ''}
         onChange={(event) =>
@@ -63,7 +63,7 @@ export default function TaskFilterBar({ value, onApply }: TaskFilterBarProps) {
           })
         }
       >
-        <option value="">全部分类</option>
+        <option value="">All categories</option>
         {CATEGORIES.map((item) => (
           <option key={item} value={item}>
             {categoryMeta[item].label}
@@ -72,7 +72,7 @@ export default function TaskFilterBar({ value, onApply }: TaskFilterBarProps) {
       </select>
 
       <select
-        aria-label="排序"
+        aria-label="Sort"
         className={SELECT_CLASS}
         value={value.sort}
         onChange={(event) => onApply({ ...value, sort: event.target.value as BoardSort })}
@@ -88,15 +88,15 @@ export default function TaskFilterBar({ value, onApply }: TaskFilterBarProps) {
         type="search"
         value={keyword}
         onChange={(event) => setKeyword(event.target.value)}
-        placeholder="搜索标题…"
-        aria-label="搜索标题"
+        placeholder="Search title…"
+        aria-label="Search title"
         maxLength={60}
         className="min-w-40 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm
           outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
       />
 
       <Button type="submit" variant="secondary">
-        搜索
+        Search
       </Button>
 
       {(value.q || value.category || value.sort !== 'latest') && (
@@ -108,7 +108,7 @@ export default function TaskFilterBar({ value, onApply }: TaskFilterBarProps) {
             onApply({ ...DEFAULT_FILTERS });
           }}
         >
-          清空
+          Clear
         </Button>
       )}
     </form>

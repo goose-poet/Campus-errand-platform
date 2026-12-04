@@ -69,7 +69,7 @@ export function printLine(
 ) {
   const price = estimatePrintPrice(pages, copies, color, duplex, paper);
   return {
-    item_name: `${paper} 文印`,
+    item_name: `${paper} print`,
     quantity: copies,
     unit_price_cents: Math.floor(price / copies),
     ...(note ? { note } : {}),

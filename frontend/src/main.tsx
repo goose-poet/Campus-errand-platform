@@ -8,7 +8,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import './index.css';
 
 const container = document.getElementById('root');
-if (!container) throw new Error('找不到 #root 挂载点，检查 index.html。');
+if (!container) throw new Error('No #root mount point found; check index.html.');
 
 createRoot(container).render(
   <StrictMode>

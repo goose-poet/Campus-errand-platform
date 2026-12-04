@@ -39,14 +39,14 @@ export function toCents(input: string): number {
 /** 剩余时间。minutes_left 由服务端算好，前端只负责措辞，绝不自己拿 deadline 求差。 */
 export function formatLeft(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined) return '—';
-  if (minutes <= 0) return '已结束';
-  if (minutes < 60) return `还剩 ${minutes} 分钟`;
+  if (minutes <= 0) return 'Ended';
+  if (minutes < 60) return `${minutes} min left`;
   if (minutes < 1440) {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    return m ? `还剩 ${h} 小时 ${m} 分` : `还剩 ${h} 小时`;
+    return m ? `${h} h ${m} min left` : `${h} h left`;
   }
-  return `还剩 ${Math.floor(minutes / 1440)} 天`;
+  return `${Math.floor(minutes / 1440)} d left`;
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
@@ -66,43 +66,43 @@ export function toDatetimeLocal(d: Date): string {
 }
 
 export const statusMeta: Record<TaskStatus, { label: string; tone: Tone; desc: string }> = {
-  open: { label: '招募中', tone: 'green', desc: '等待跑腿员投标' },
-  matched: { label: '已匹配', tone: 'blue', desc: '已选定跑腿员' },
-  purchasing: { label: '采购中', tone: 'blue', desc: '跑腿员正在购买' },
-  delivering: { label: '配送中', tone: 'violet', desc: '跑腿员正在送达' },
-  completed: { label: '已完成', tone: 'green', desc: '已确认收货并结算' },
-  cancelled: { label: '已取消', tone: 'gray', desc: '订单已取消并退款' },
-  expired: { label: '已过期', tone: 'gray', desc: '超过截止时间无人接单' },
-  disputed: { label: '申诉中', tone: 'red', desc: '等待管理员裁决' },
+  open: { label: 'Recruiting', tone: 'green', desc: 'Waiting for bids' },
+  matched: { label: 'Matched', tone: 'blue', desc: 'Runner selected' },
+  purchasing: { label: 'Purchasing', tone: 'blue', desc: 'Runner is purchasing' },
+  delivering: { label: 'Delivering', tone: 'violet', desc: 'Runner is delivering' },
+  completed: { label: 'Completed', tone: 'green', desc: 'Receipt confirmed and settled' },
+  cancelled: { label: 'Cancelled', tone: 'gray', desc: 'Task cancelled and refunded' },
+  expired: { label: 'Expired', tone: 'gray', desc: 'No bids before the deadline' },
+  disputed: { label: 'Disputed', tone: 'red', desc: 'Awaiting admin ruling' },
 };
 
 export const categoryMeta: Record<Category, { label: string; icon: string }> = {
-  food: { label: '餐饮', icon: '🍜' },
-  medicine: { label: '药品', icon: '💊' },
-  print: { label: '文印', icon: '🖨️' },
-  document: { label: '文件', icon: '📄' },
-  other: { label: '其他', icon: '📦' },
+  food: { label: 'Food', icon: '🍜' },
+  medicine: { label: 'Medicine', icon: '💊' },
+  print: { label: 'Print', icon: '🖨️' },
+  document: { label: 'Document', icon: '📄' },
+  other: { label: 'Other', icon: '📦' },
 };
 
 export const urgencyMeta: Record<Urgency, { label: string; tone: Tone }> = {
-  normal: { label: '普通', tone: 'gray' },
-  urgent: { label: '加急', tone: 'amber' },
+  normal: { label: 'Normal', tone: 'gray' },
+  urgent: { label: 'Urgent', tone: 'amber' },
 };
 
 export const bidStatusMeta: Record<BidStatus, { label: string; tone: Tone }> = {
-  pending: { label: '待选择', tone: 'amber' },
-  accepted: { label: '已中选', tone: 'green' },
-  rejected: { label: '未中选', tone: 'gray' },
-  withdrawn: { label: '已撤回', tone: 'gray' },
+  pending: { label: 'Awaiting selection', tone: 'amber' },
+  accepted: { label: 'Selected', tone: 'green' },
+  rejected: { label: 'Not selected', tone: 'gray' },
+  withdrawn: { label: 'Withdrawn', tone: 'gray' },
 };
 
 export const txKindMeta: Record<TxKind, { label: string; tone: Tone }> = {
-  topup: { label: '充值', tone: 'blue' },
-  escrow_freeze: { label: '冻结托管', tone: 'amber' },
-  escrow_release_in: { label: '跑腿收入', tone: 'green' },
-  commission: { label: '平台佣金', tone: 'violet' },
-  refund: { label: '退款', tone: 'green' },
-  adjust: { label: '调整', tone: 'gray' },
+  topup: { label: 'Top up', tone: 'blue' },
+  escrow_freeze: { label: 'Escrow frozen', tone: 'amber' },
+  escrow_release_in: { label: 'Runner income', tone: 'green' },
+  commission: { label: 'Platform commission', tone: 'violet' },
+  refund: { label: 'Refund', tone: 'green' },
+  adjust: { label: 'Adjust', tone: 'gray' },
 };
 
 /** 订单卡片上可点的条件：只有未截止的 open 单能进详情下单。 */
@@ -118,11 +118,11 @@ export const TX_KIND_LABEL = Object.fromEntries(
   Object.entries(txKindMeta).map(([k, v]) => [k, v.label]),
 ) as Record<string, string>;
 export const DISPUTE_REASON_LABEL: Record<string, string> = {
-  not_delivered: '未送达', wrong_item: '物品不符', damaged: '物品损坏', late: '超时', other: '其他',
+  not_delivered: 'Not delivered', wrong_item: 'Item not as described', damaged: 'Item damaged', late: 'Overdue', other: 'Other',
 };
 
 export const DISPUTE_STATUS_LABEL: Record<string, string> = {
-  open: '待受理', reviewing: '处理中', refunded: '已退款', released: '已放款', rejected: '已驳回',
+  open: 'Open', reviewing: 'In progress', refunded: 'Refunded', released: 'Released', rejected: 'Rejected',
 };
 
 export const DISPUTE_STATUS_TONE: Record<string, Tone> = {

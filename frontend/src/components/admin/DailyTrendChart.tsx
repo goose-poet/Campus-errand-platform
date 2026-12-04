@@ -79,15 +79,15 @@ export default function DailyTrendChart({ data }: { data: DailyMetric[] }) {
           >
             <div className="font-medium text-slate-800">{dayOf(active)}</div>
             <div className="mt-0.5 flex items-center justify-between text-slate-600">
-              <span>单量</span>
+              <span>Orders</span>
               <span className="font-medium">{activeTotal}</span>
             </div>
             <div className="flex items-center justify-between text-slate-600">
-              <span>完成</span>
+              <span>Completed</span>
               <span className="font-medium">{activeCompleted}</span>
             </div>
             <div className="flex items-center justify-between text-slate-500">
-              <span>完成率</span>
+              <span>Completion rate</span>
               <span>{activeRate}%</span>
             </div>
           </div>
@@ -96,7 +96,7 @@ export default function DailyTrendChart({ data }: { data: DailyMetric[] }) {
         <div
           className="flex h-full items-end gap-1"
           role="img"
-          aria-label="近 30 天单量趋势"
+          aria-label="30-day order trend"
           onMouseMove={track}
           onMouseLeave={() => setHover(null)}
         >
@@ -128,11 +128,11 @@ export default function DailyTrendChart({ data }: { data: DailyMetric[] }) {
         <span className="flex items-center gap-4">
           <span className="flex items-center gap-1">
             <span className="inline-block h-2 w-2 rounded-sm bg-brand-200" />
-            单量 {totalSum}
+            Orders {totalSum}
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block h-2 w-2 rounded-sm bg-brand-500" />
-            完成 {completedSum}
+            Completed {completedSum}
           </span>
         </span>
         <span>{last}</span>

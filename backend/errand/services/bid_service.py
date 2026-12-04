@@ -14,18 +14,18 @@ from .bid_rules import BidRuleViolation, validate_bid, validate_selection
 
 
 _ERRORS = {
-    'self_bid': ('FORBIDDEN', '不能给自己发布的订单投标。'),
-    'duplicate_bid': ('DUPLICATE', '你已对这张订单投过标。'),
-    'task_not_open': ('INVALID_STATE', '订单不在招募中。'),
-    'bid_not_pending': ('INVALID_STATE', '该投标已失效。'),
-    'not_requester': ('FORBIDDEN', '仅发布者可选人。'),
-    'invalid_eta': ('VALIDATION_ERROR', '预计时间必须是 1 到 600 的整数分钟。'),
-    'invalid_quote': ('VALIDATION_ERROR', '报价格式无效。'),
-    'invalid_message': ('VALIDATION_ERROR', '投标留言格式无效或超过 255 字。'),
-    'low_credit': ('RULE_VIOLATION', '信用分不足。'),
-    'runner_not_approved': ('RULE_VIOLATION', '跑腿员尚未获得认证。'),
-    'deadline_passed': ('RULE_VIOLATION', '订单投标已截止。'),
-    'quote_above_reward': ('RULE_VIOLATION', '报价超过订单悬赏。'),
+    'self_bid': ('FORBIDDEN', 'You cannot bid on your own task.'),
+    'duplicate_bid': ('DUPLICATE', 'You have already bid on this task.'),
+    'task_not_open': ('INVALID_STATE', 'The task is not recruiting.'),
+    'bid_not_pending': ('INVALID_STATE', 'This bid is no longer valid.'),
+    'not_requester': ('FORBIDDEN', 'Only the publisher can select a runner.'),
+    'invalid_eta': ('VALIDATION_ERROR', 'Estimated time must be an integer between 1 and 600 minutes.'),
+    'invalid_quote': ('VALIDATION_ERROR', 'Invalid offer format.'),
+    'invalid_message': ('VALIDATION_ERROR', 'Invalid message, or it exceeds 255 characters.'),
+    'low_credit': ('RULE_VIOLATION', 'Credit score is too low.'),
+    'runner_not_approved': ('RULE_VIOLATION', 'The runner is not verified yet.'),
+    'deadline_passed': ('RULE_VIOLATION', 'Bidding has closed for this task.'),
+    'quote_above_reward': ('RULE_VIOLATION', 'Offer exceeds the task reward.'),
 }
 
 
@@ -43,7 +43,7 @@ def get_task(task_id):
     try:
         return Task.objects.get(pk=task_id)
     except (Task.DoesNotExist, OverflowError) as exc:
-        raise NotFound('订单不存在。') from exc
+        raise NotFound('Task not found.') from exc
 
 
 def list_bids(viewer, task_id):
@@ -76,7 +76,7 @@ def accept_bid(requester, bid_id):
     try:
         bid = Bid.objects.select_related('task').get(pk=bid_id)
     except (Bid.DoesNotExist, OverflowError) as exc:
-        raise NotFound('投标不存在。') from exc
+        raise NotFound('Bid not found.') from exc
     task = bid.task
     try:
         validate_selection(viewer_id=requester.pk, requester_id=task.requester_id,
@@ -89,7 +89,7 @@ def accept_bid(requester, bid_id):
         accepted_at=timezone.now(), version=F('version') + 1,
     )
     if affected != 1:
-        raise BusinessError('INVALID_STATE', '订单状态已变化。')
+        raise BusinessError('INVALID_STATE', 'The task status has changed.')
     bid.status = BidStatus.ACCEPTED
     bid.save(update_fields=['status'])
     task.bids.filter(status=BidStatus.PENDING).update(status=BidStatus.REJECTED)

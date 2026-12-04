@@ -29,19 +29,19 @@ def create_task(requester, payload):
 def cancel_task(actor, task_id, reason):
     task = get_task(task_id)
     if not is_requester(actor, task):
-        raise BusinessError('FORBIDDEN', '仅发布者可取消订单。')
+        raise BusinessError('FORBIDDEN', 'Only the publisher can cancel this task.')
     try:
         assert_user_action(OrderState(task.status, task.requester_id, task.runner_id),
                            Viewer(actor.pk), 'cancel', TaskStatus.CANCELLED)
     except InvalidTransition as exc:
-        raise BusinessError('INVALID_STATE', '只能取消招募中的订单。') from exc
+        raise BusinessError('INVALID_STATE', 'Only recruiting tasks can be cancelled.') from exc
     changed = Task.objects.filter(pk=task.pk, requester=actor, status=TaskStatus.OPEN,
                                   version=task.version).update(
         status=TaskStatus.CANCELLED, version=F('version') + 1,
         cancelled_at=timezone.now(), cancel_reason=reason,
     )
     if changed != 1:
-        raise BusinessError('INVALID_STATE', '订单状态已变化。')
+        raise BusinessError('INVALID_STATE', 'The task status has changed.')
     amount = refund_escrow(task)
     task.bids.filter(status=BidStatus.PENDING).update(status=BidStatus.REJECTED)
     log_event(task.pk, actor, TaskStatus.OPEN, TaskStatus.CANCELLED, note=reason)
@@ -71,7 +71,7 @@ def record_transition(task, actor, target, note=None, **extra):
         fields['completed_at'] = timezone.now()
     changed = Task.objects.filter(pk=task.pk, status=previous, version=task.version).update(**fields)
     if changed != 1:
-        raise BusinessError('INVALID_STATE', '订单状态已变化。')
+        raise BusinessError('INVALID_STATE', 'The task status has changed.')
     task.refresh_from_db()
     log_event(task.pk, actor, previous, target, note=note)
     return task

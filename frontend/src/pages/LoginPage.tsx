@@ -10,9 +10,9 @@ import { ApiError } from '../services/api';
 type Tab = 'login' | 'register';
 
 const DEMO_ACCOUNTS = [
-  { role: '学生', username: 'student01', password: '123456' },
-  { role: '跑腿员', username: 'runner01', password: '123456' },
-  { role: '管理员', username: 'admin', password: 'admin123' },
+  { role: 'Student', username: 'student01', password: '123456' },
+  { role: 'Runner', username: 'runner01', password: '123456' },
+  { role: 'Admin', username: 'admin', password: 'admin123' },
 ];
 
 const CAMPUS_EMAIL_SUFFIX = '@my.cityu.edu.hk';
@@ -53,17 +53,17 @@ export default function LoginPage() {
     setFieldErrors({});
 
     if (!username.trim() || !password) {
-      setError('请填写用户名和密码');
+      setError('Enter your username and password');
       return;
     }
 
     if (tab === 'register') {
       if (!email.trim().toLowerCase().endsWith(CAMPUS_EMAIL_SUFFIX)) {
-        setFieldErrors({ email: `必须使用学校邮箱（${CAMPUS_EMAIL_SUFFIX}）` });
+        setFieldErrors({ email: `Must use a campus email (${CAMPUS_EMAIL_SUFFIX})` });
         return;
       }
       if (password.length < 8) {
-        setFieldErrors({ password: '密码至少 8 位' });
+        setFieldErrors({ password: 'Password must be at least 8 characters' });
         return;
       }
     }
@@ -72,7 +72,7 @@ export default function LoginPage() {
     try {
       if (tab === 'login') {
         await login(username.trim(), password);
-        toast.push('登录成功', 'success');
+        toast.push('Signed in', 'success');
       } else {
         await register({
           username: username.trim(),
@@ -80,7 +80,7 @@ export default function LoginPage() {
           password,
           ...(phone.trim() ? { phone: phone.trim() } : {}),
         });
-        toast.push('注册成功，已自动登录', 'success');
+        toast.push('Account created and signed in', 'success');
       }
       navigate(redirectTo, { replace: true });
     } catch (caught) {
@@ -95,7 +95,7 @@ export default function LoginPage() {
           setFieldErrors(flat);
         }
       } else {
-        setError('网络异常，请确认后端已启动');
+        setError('Network error; make sure the backend is running');
       }
     } finally {
       setSubmitting(false);
@@ -108,39 +108,37 @@ export default function LoginPage() {
       <aside className="hidden flex-col justify-between bg-slate-900 p-10 text-white lg:flex">
         <div className="flex items-center gap-2 text-lg font-semibold">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm">
-            跑
+            CE
           </span>
-          校园跑腿
+          Campus Errand
         </div>
 
         <div>
           <h1 className="text-3xl font-semibold leading-tight">
-            把「帮个忙」
+            Turn “running an errand”
             <br />
-            变成一次有保障的交易
+            into a protected transaction
           </h1>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-300">
-            悬赏发布即冻结托管，成交后平台自动分账；投标、选中、履约、评价全程留痕，
-            再也不用在微信群里对账。
+            Rewards are escrowed on publish and settled automatically; bidding, selection, fulfilment and reviews all leave a record,
+            so nobody has to reconcile payments in a chat group.
           </p>
 
           <dl className="mt-8 grid grid-cols-3 gap-4 text-sm">
             <div>
-              <dt className="text-slate-400">资金</dt>
-              <dd className="mt-1 font-medium">全程托管</dd>
+              <dt className="text-slate-400">Funds</dt>
+              <dd className="mt-1 font-medium">Fully escrowed</dd>
             </div>
             <div>
-              <dt className="text-slate-400">佣金</dt>
-              <dd className="mt-1 font-medium">成交价 10%</dd>
+              <dt className="text-slate-400">Commission</dt>
+              <dd className="mt-1 font-medium">10% of the settled price</dd>
             </div>
             <div>
-              <dt className="text-slate-400">纠纷</dt>
-              <dd className="mt-1 font-medium">管理员裁决</dd>
+              <dt className="text-slate-400">Dispute</dt>
+              <dd className="mt-1 font-medium">Admin ruling</dd>
             </div>
           </dl>
         </div>
-
-        <p className="text-xs text-slate-500">计算机学院 · 数据库课程设计 · 任务 E</p>
       </aside>
 
       <main className="flex items-center justify-center px-4 py-10">
@@ -148,9 +146,9 @@ export default function LoginPage() {
           <div className="mb-6 lg:hidden">
             <div className="flex items-center gap-2 text-lg font-semibold text-slate-900">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm text-white">
-                跑
+                CE
               </span>
-              校园跑腿
+              Campus Errand
             </div>
           </div>
 
@@ -164,14 +162,14 @@ export default function LoginPage() {
                   tab === item ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
                 }`}
               >
-                {item === 'login' ? '登录' : '注册'}
+                {item === 'login' ? 'Sign in' : 'Sign up'}
               </button>
             ))}
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
             <Input
-              label="用户名"
+              label="Username"
               required
               value={username}
               onValueChange={setUsername}
@@ -182,33 +180,33 @@ export default function LoginPage() {
             {tab === 'register' && (
               <>
                 <Input
-                  label="学校邮箱"
+                  label="Campus email"
                   required
                   type="email"
                   value={email}
                   onValueChange={setEmail}
                   placeholder={`yourname${CAMPUS_EMAIL_SUFFIX}`}
                   error={fieldErrors.email}
-                  hint="仅限 @my.cityu.edu.hk 邮箱"
+                  hint="Only @my.cityu.edu.hk addresses"
                 />
                 <Input
-                  label="手机号"
+                  label="Phone"
                   type="tel"
                   value={phone}
                   onValueChange={setPhone}
-                  placeholder="选填"
+                  placeholder="Optional"
                   error={fieldErrors.phone}
                 />
               </>
             )}
 
             <Input
-              label="密码"
+              label="Password"
               required
               type="password"
               value={password}
               onValueChange={setPassword}
-              placeholder={tab === 'register' ? '至少 8 位' : '••••••'}
+              placeholder={tab === 'register' ? 'At least 8 characters' : '••••••'}
               error={fieldErrors.password}
             />
 
@@ -219,12 +217,12 @@ export default function LoginPage() {
             )}
 
             <Button type="submit" fullWidth loading={submitting}>
-              {tab === 'login' ? '登录' : '注册并登录'}
+              {tab === 'login' ? 'Sign in' : 'Create account and sign in'}
             </Button>
           </form>
 
           <div className="mt-6">
-            <p className="mb-2 text-xs text-slate-500">演示账号（点一下自动填）</p>
+            <p className="mb-2 text-xs text-slate-500">Demo accounts (click to fill)</p>
             <div className="flex flex-wrap gap-2">
               {DEMO_ACCOUNTS.map((account) => (
                 <button

@@ -29,7 +29,7 @@ def register(request):
         if user.phone:
             duplicate |= Q(phone=user.phone)
         if User.objects.filter(duplicate).exists():
-            raise BusinessError('DUPLICATE', '用户名、邮箱或手机号已被使用。')
+            raise BusinessError('DUPLICATE', 'Username, email or phone is already taken.')
         user.save(force_insert=True)
         token = Token.objects.create(user=user)
     return Response({'user': UserSerializer(user).data, 'token': token.key}, status=status.HTTP_201_CREATED)
@@ -43,7 +43,7 @@ def login(request):
     form.is_valid(raise_exception=True)
     user = authenticate(request=request, **form.validated_data)
     if user is None:
-        raise BusinessError('VALIDATION_ERROR', '用户名或密码错误。')
+        raise BusinessError('VALIDATION_ERROR', 'Incorrect username or password.')
     token, _ = Token.objects.get_or_create(user=user)
     return Response({'user': UserSerializer(user).data, 'token': token.key})
 
@@ -51,7 +51,7 @@ def login(request):
 @api_view(['POST'])
 def logout(request):
     request.auth.delete()
-    return Response({'detail': '已退出登录。'})
+    return Response({'detail': 'Signed out.'})
 
 
 @api_view(['GET'])
