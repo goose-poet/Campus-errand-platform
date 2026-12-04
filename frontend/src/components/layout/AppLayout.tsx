@@ -13,7 +13,7 @@ export default function AppLayout() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto w-full max-w-6xl px-4 py-4 text-xs text-slate-400">
-          校园跑腿 · 任务 E 前端基建（广场 / 发布 / 登录）。详情、我的、钱包、后台由任务 F 接入。
+          校园跑腿 · 2026
         </div>
       </footer>
     </div>

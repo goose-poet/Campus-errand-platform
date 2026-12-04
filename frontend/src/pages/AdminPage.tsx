@@ -1,3 +1,51 @@
-// 由任务 F 实现（详见 docs/任务E交接说明.md §9）。这里保留空文件是为了让 7 个页面的清单完整；
-// App.tsx 里对应路由当前挂的是占位组件，F 完成后把 <Placeholder /> 换成这个文件即可。
-export {};
+import { useCallback } from 'react'
+import { adminStats } from '../services/api'
+import { useApi } from '../hooks/useApi'
+import { useAuth } from '../contexts/AuthContext'
+import StatCard from '../components/common/StatCard'
+import Button from '../components/common/Button'
+import DailyTrendChart from '../components/admin/DailyTrendChart'
+import CategoryPie from '../components/admin/CategoryPie'
+import DisputeTable from '../components/admin/DisputeTable'
+import { formatMoney } from '../utils/format'
+
+export default function AdminPage() {
+    const { data: stats, loading, error, reload } = useApi(useCallback(() => adminStats(), []), [])
+
+  if (loading) return <p className="note">加载中…</p>
+  if (error || !stats) {
+    return (
+      <section className="page">
+        <p className="alert">{error || '数据加载失败'}</p>
+        <Button onClick={reload}>重试</Button>
+      </section>
+    )
+  }
+
+  return (
+    <div>
+      <div className="mb-[18px] grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="累计单量" value={String(stats.total_tasks)} />
+        <StatCard label="完成率" value={`${stats.completion_rate.toFixed(1)}%`} />
+        <StatCard label="逾期率" value={`${stats.late_rate.toFixed(1)}%`} />
+        <StatCard label="GMV" value={`${formatMoney(stats.gmv_cents)} 元`} hint={`佣金 ${formatMoney(stats.commission_cents)} 元`} />
+      </div>
+
+      <div className="grid-2">
+        <section className="page">
+          <h2>近 30 天单量趋势</h2>
+          <DailyTrendChart data={stats.daily} />
+        </section>
+        <section className="page">
+          <h2>分类单量分布</h2>
+          <CategoryPie data={stats.categories} />
+        </section>
+      </div>
+
+      <section className="page">
+        <h2>纠纷队列</h2>
+        <DisputeTable disputes={stats.disputes} onChanged={reload} />
+      </section>
+    </div>
+  )
+}

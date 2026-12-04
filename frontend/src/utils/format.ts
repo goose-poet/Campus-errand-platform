@@ -108,3 +108,38 @@ export const txKindMeta: Record<TxKind, { label: string; tone: Tone }> = {
 /** 订单卡片上可点的条件：只有未截止的 open 单能进详情下单。 */
 export const isOpenAndLive = (t: { status: TaskStatus; minutes_left: number }) =>
   t.status === 'open' && t.minutes_left > 0;
+
+
+
+export const CATEGORY_LABEL = Object.fromEntries(
+  Object.entries(categoryMeta).map(([k, v]) => [k, v.label]),
+) as Record<string, string>;
+export const TX_KIND_LABEL = Object.fromEntries(
+  Object.entries(txKindMeta).map(([k, v]) => [k, v.label]),
+) as Record<string, string>;
+export const DISPUTE_REASON_LABEL: Record<string, string> = {
+  not_delivered: '未送达', wrong_item: '物品不符', damaged: '物品损坏', late: '超时', other: '其他',
+};
+
+export const DISPUTE_STATUS_LABEL: Record<string, string> = {
+  open: '待受理', reviewing: '处理中', refunded: '已退款', released: '已放款', rejected: '已驳回',
+};
+
+export const DISPUTE_STATUS_TONE: Record<string, Tone> = {
+  open: 'amber', reviewing: 'blue', refunded: 'green', released: 'green', rejected: 'gray',
+};
+
+/** 筛选小胶囊：选中态用品牌色，未选中是浅边框。 */
+export function chipClass(active: boolean): string {
+  return [
+    'rounded-full border px-3 py-1 text-xs font-medium transition',
+    active
+      ? 'border-brand-500 bg-brand-50 text-brand-700'
+      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300',
+  ].join(' ');
+}
+
+/** 表单控件统一样式：输入框、下拉、多行文本共用。 */
+export const FIELD_CLASS =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 ' +
+  'outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100';

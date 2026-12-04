@@ -94,7 +94,7 @@ export default function TaskCreatePage() {
               <Button variant="secondary">回广场</Button>
             </Link>
             <Link to={`/tasks/${created.id}`}>
-              <Button variant="ghost">查看详情（待 F 接入）</Button>
+              <Button variant="ghost">查看详情 →</Button>
             </Link>
           </div>
         </div>

@@ -11,8 +11,9 @@
  * 双方不改动对方的区段，避免合并冲突。
  */
 import type {
-  ApiErrorBody, AuthResult, BoardQuery, CancelTaskResult, CreateTaskPayload,
-  CreateTaskResult, Page, TaskDetail, TaskSummary, User, WalletSummary,
+  AdminStats, ApiErrorBody, AuthResult, Bid, BoardQuery, CancelTaskResult,
+  CreateTaskPayload, CreateTaskResult, Page, TaskDetail, TaskStatus,
+  TaskSummary, User, WalletSummary, WalletTx,
 } from '../types';
 
 const TOKEN_KEY = 'campus_errand.token';
@@ -160,3 +161,23 @@ export const getWallet = () => request<WalletSummary>('/wallet/');
 //                                           POST /admin/disputes/:dispute_id/resolve/
 //
 // 用上面的 request<T>()，别另起一套 fetch。
+// frontend/src/services/api.ts 末尾追加（沿用 E 的 request，不传 token）
+export const listBids = (id: number) => request<Bid[]>(`/tasks/${id}/bids/`);
+export const submitBid = (id: number, body: { eta_minutes: number; quoted_fee_cents?: number; message?: string }) =>
+  request<Bid>(`/tasks/${id}/bids/`, { method: 'POST', body });
+export const acceptBid = (bidId: number) =>
+  request<TaskDetail>(`/bids/${bidId}/accept/`, { method: 'POST' });
+export const advanceStatus = (id: number, to_status: TaskStatus, note?: string) =>
+  request<TaskDetail>(`/tasks/${id}/status/`, { method: 'POST', body: { to_status, note } });
+export const submitReview = (id: number, body: { rating: number; tags?: string[]; comment?: string }) =>
+  request<TaskDetail>(`/tasks/${id}/review/`, { method: 'POST', body });
+export const openDispute = (id: number, body: { reason: string; description: string }) =>
+  request<{ id: number }>(`/tasks/${id}/disputes/`, { method: 'POST', body });
+export const adminResolveDispute = (id: number, body: { action: 'refund' | 'release' | 'reject'; note: string }) =>
+  request<unknown>(`/admin/disputes/${id}/resolve/`, { method: 'POST', body });
+export const listWalletTx = (query: { kind?: string; page?: number } = {}) =>
+  request<Page<WalletTx>>('/wallet/transactions/', { query });
+export const topup = (amount_cents: number) =>
+  request<WalletSummary>('/wallet/topup/', { method: 'POST', body: { amount_cents } });
+export const adminStats = (query: { days?: number } = {}) =>
+  request<AdminStats>('/admin/stats/', { query });

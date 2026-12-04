@@ -202,3 +202,48 @@ export interface BoardQuery {
   q?: string;
   sort?: 'latest' | 'reward' | 'deadline' | 'value';
 }
+
+// ---- 纠纷与后台统计 ----
+export type DisputeStatus = 'open' | 'reviewing' | 'refunded' | 'released' | 'rejected';
+export type DisputeReason = 'not_delivered' | 'wrong_item' | 'damaged' | 'late' | 'other';
+
+export interface Dispute {
+  id: number;
+  task_id: number;
+  task_title: string;
+  reason: DisputeReason;
+  description: string;
+  status: DisputeStatus;
+  resolution_note: string | null;
+  created_at: string;
+  pending_hours: number;
+}
+
+export interface DailyMetric {
+  date: string;
+  total: number;
+  completed: number;
+  cancelled: number;
+  completion_rate: number;
+}
+
+export interface CategoryMetric {
+  category: Category;
+  total: number;
+  completed: number;
+  completion_rate: number;
+  late: number;
+  late_rate: number;
+  avg_fulfilment_minutes: number;
+}
+
+export interface AdminStats {
+  total_tasks: number;
+  completion_rate: number;
+  late_rate: number;
+  gmv_cents: number;
+  commission_cents: number;
+  daily: DailyMetric[];
+  categories: CategoryMetric[];
+  disputes: Dispute[];
+}

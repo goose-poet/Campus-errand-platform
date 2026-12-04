@@ -1,2 +1,29 @@
-// 由任务 F 实现（见 docs/任务E交接说明.md §6）。这里保留空文件是为了让 21 个组件的清单完整。
-export {};
+import type { TimelineEntry } from '../../types'
+import Badge from '../common/Badge'
+import { statusMeta } from '../../utils/format'
+
+/** 渲染 task.timeline[]，按时间升序；空数组显示「暂无记录」 */
+export default function TaskTimeline({ timeline }: { timeline: TimelineEntry[] }) {
+  if (!timeline || timeline.length === 0) {
+    return <p className="note">暂无记录</p>
+  }
+  return (
+    <ol className="timeline">
+      {timeline.map((e) => (
+        <li key={e.id}>
+          <div className="flex items-center gap-1.5">
+            {e.from_status && (
+              <>
+                <Badge tone={statusMeta[e.from_status].tone}>{statusMeta[e.from_status].label}</Badge>
+                <span className="note">→</span>
+              </>
+            )}
+            <Badge tone={statusMeta[e.to_status].tone}>{statusMeta[e.to_status].label}</Badge>
+            {e.note && <span className="note">{e.note}</span>}
+          </div>
+          <div className="when">{e.created_at.replace('T', ' ').slice(0, 19)}</div>
+        </li>
+      ))}
+    </ol>
+  )
+}

@@ -6,9 +6,10 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
 }
 
-export default function Modal({ open, title, onClose, children, footer }: ModalProps) {
+export default function Modal({ open, title, onClose, children, footer, wide = false }: ModalProps) {
   // Esc 关闭：弹窗打开时接管键盘，关闭时还原，避免和页面里的输入框抢按键。
   useEffect(() => {
     if (!open) return undefined;
@@ -32,7 +33,10 @@ export default function Modal({ open, title, onClose, children, footer }: ModalP
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+        className={[
+          'relative z-10 w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-xl',
+          wide ? 'max-w-3xl' : 'max-w-lg',
+        ].join(' ')}
       >
         {title && (
           <div className="mb-4 flex items-start justify-between gap-4">
