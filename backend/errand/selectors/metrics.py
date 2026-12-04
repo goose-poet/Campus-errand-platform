@@ -4,7 +4,7 @@ WITH RECURSIVE days(d) AS (
     UNION ALL
     SELECT date(d, '+1 day') FROM days WHERE d < date('now')
 )
-SELECT days.d, COALESCE(m.total, 0) AS total, COALESCE(m.completed, 0) AS completed,
+SELECT days.d AS date, COALESCE(m.total, 0) AS total, COALESCE(m.completed, 0) AS completed,
        COALESCE(m.cancelled, 0) AS cancelled, COALESCE(m.completion_rate, 0.0) AS completion_rate
 FROM days
 LEFT JOIN v_daily_metrics AS m ON m.d = days.d
@@ -129,17 +129,30 @@ def admin_metrics(days):
     from django.db.models import F, Sum
     from errand.models import Task, TxKind, WalletTx
 
+    from datetime import date as _date, timedelta as _timedelta
+
     daily = daily_metrics(days)
     latest = next((row for row in reversed(daily) if row['total']), daily[-1])
-    cohort = Task.objects.filter(created_at__date=latest['d'], status='completed')
-    late = cohort.filter(completed_at__gt=F('deadline')).count()
-    amounts = dict(WalletTx.objects.filter(task__in=cohort, kind__in=(
+
+    # 完成率 / 逾期率 / GMV 看“近 N 天窗口”，否则窗口最后一天没有完成单时会全为 0。
+    window_start = _date.fromisoformat(latest['date']) - _timedelta(days=days - 1)
+    window = Task.objects.filter(created_at__date__gte=window_start)
+    completed_qs = window.filter(status='completed')
+    window_tasks = window.count()
+    completed = completed_qs.count()
+    late = completed_qs.filter(completed_at__gt=F('deadline')).count()
+    amounts = dict(WalletTx.objects.filter(task__in=completed_qs, kind__in=(
         TxKind.ESCROW_RELEASE_IN, TxKind.COMMISSION
     )).values_list('kind').annotate(amount=Sum('amount_cents')).order_by())
     return {
-        'kpi_date': latest['d'], 'total_tasks': latest['total'],
-        'completion_rate': latest['completion_rate'],
-        'late_rate': round(100 * late / latest['completed'], 2) if latest['completed'] else 0.0,
+        # 累计单量是全库总数；今日单量取窗口内最后一个非空日期。
+        'total_tasks': Task.objects.count(),
+        'today_tasks': latest['total'],
+        'kpi_date': latest['date'],
+        'window_days': days,
+        'window_tasks': window_tasks,
+        'completion_rate': round(100 * completed / window_tasks, 2) if window_tasks else 0.0,
+        'late_rate': round(100 * late / completed, 2) if completed else 0.0,
         'gmv_cents': sum(amounts.values()), 'commission_cents': amounts.get(TxKind.COMMISSION, 0),
         'daily': daily, 'categories': category_fulfilment(days), 'runner_rank': runner_rank(),
     }

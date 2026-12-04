@@ -238,7 +238,16 @@ export interface CategoryMetric {
 }
 
 export interface AdminStats {
+  /** 全库累计单量 */
   total_tasks: number;
+  /** 最新非空日期的单量 */
+  today_tasks: number;
+  /** 最新非空日期（YYYY-MM-DD） */
+  kpi_date: string;
+  /** KPI 统计窗口天数 */
+  window_days: number;
+  /** 窗口内订单数 */
+  window_tasks: number;
   completion_rate: number;
   late_rate: number;
   gmv_cents: number;
